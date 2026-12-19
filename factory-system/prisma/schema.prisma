@@ -1,0 +1,394 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  PRODUCTION_MANAGER
+  SALES
+  OPERATOR
+  STOREKEEPER
+  TECHNICIAN
+  PURCHASING
+  QUALITY
+}
+
+enum MachineKind {
+  SLITTER       // التشريح
+  BRAKE_3M      // طعاجة 3 متر
+  BRAKE_6M      // طعاجة 6 متر
+  PURLIN_CZ     // المسحوب سي وزد
+  CORRUGATED    // الزنك المضلع
+  LASER         // الليزر
+}
+
+enum MachineStatus {
+  RUNNING
+  IDLE
+  BREAKDOWN
+  MAINTENANCE
+}
+
+enum LineType {
+  BRAKE        // قطعة طعاجة مرسومة
+  PURLIN       // مسحوب سي أو زد
+  CORRUGATED   // زنك مضلع
+  SLITTING     // شرائح تشريح مباشرة
+  LASER        // قطع ليزر من ألواح
+}
+
+enum OrderStatus {
+  DRAFT
+  APPROVED
+  IN_PRODUCTION
+  COMPLETED
+  DELIVERED
+  CANCELLED
+}
+
+enum WorkOrderStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+}
+
+enum CoilStatus {
+  AVAILABLE
+  RESERVED
+  CONSUMED
+}
+
+enum MovementType {
+  RECEIPT
+  RESERVE
+  RELEASE
+  ISSUE
+  ADJUST
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  name         String
+  passwordHash String
+  role         Role
+  active       Boolean  @default(true)
+  machineId    Int?
+  machine      Machine? @relation(fields: [machineId], references: [id])
+  createdAt    DateTime @default(now())
+  orders       Order[]
+  logs         ProductionLog[]
+}
+
+model Machine {
+  id          Int           @id @default(autoincrement())
+  code        String        @unique
+  name        String
+  kind        MachineKind
+  maxLengthMm Int?
+  maxThickMm  Float?
+  /// دقائق تقديرية لكل قطعة (أو لكل متر في التشريح) لحساب الجدولة
+  minutesPerUnit Float   @default(1)
+  status      MachineStatus @default(IDLE)
+  workOrders  WorkOrder[]
+  users       User[]
+  statusLogs  MachineStatusLog[]
+  maintenanceRequests MaintenanceRequest[]
+  maintenancePlans    MaintenancePlan[]
+}
+
+model MachineStatusLog {
+  id        Int           @id @default(autoincrement())
+  machineId Int
+  machine   Machine       @relation(fields: [machineId], references: [id])
+  status    MachineStatus
+  reason    String?
+  startedAt DateTime      @default(now())
+  endedAt   DateTime?
+}
+
+enum MaintenanceStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+}
+
+model MaintenanceRequest {
+  id           Int               @id @default(autoincrement())
+  machineId    Int
+  machine      Machine           @relation(fields: [machineId], references: [id])
+  kind         String            // BREAKDOWN | PREVENTIVE
+  description  String
+  status       MaintenanceStatus @default(OPEN)
+  reportedById Int?
+  technicianId Int?
+  cause        String?
+  actionTaken  String?
+  planId       Int?
+  plan         MaintenancePlan?  @relation(fields: [planId], references: [id])
+  createdAt    DateTime          @default(now())
+  startedAt    DateTime?
+  closedAt     DateTime?
+  parts        MaintenancePart[]
+}
+
+model MaintenancePlan {
+  id        Int      @id @default(autoincrement())
+  machineId Int
+  machine   Machine  @relation(fields: [machineId], references: [id])
+  title     String
+  everyDays Int
+  lastDone  DateTime?
+  nextDue   DateTime
+  active    Boolean  @default(true)
+  requests  MaintenanceRequest[]
+}
+
+model SparePart {
+  id     Int     @id @default(autoincrement())
+  code   String  @unique
+  name   String
+  qty    Float   @default(0)
+  minQty Float   @default(0)
+  unit   String  @default("قطعة")
+  uses   MaintenancePart[]
+}
+
+model MaintenancePart {
+  id        Int                @id @default(autoincrement())
+  requestId Int
+  request   MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  partId    Int
+  part      SparePart          @relation(fields: [partId], references: [id])
+  qty       Float
+}
+
+model ScrapReason {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  logs  ProductionLog[]
+}
+
+model Supplier {
+  id     Int     @id @default(autoincrement())
+  name   String  @unique
+  phone  String?
+  notes  String?
+  purchaseOrders PurchaseOrder[]
+}
+
+enum PurchaseStatus {
+  DRAFT
+  SENT
+  PARTIAL
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id         Int            @id @default(autoincrement())
+  number     String         @unique
+  supplierId Int
+  supplier   Supplier       @relation(fields: [supplierId], references: [id])
+  status     PurchaseStatus @default(DRAFT)
+  expectedAt DateTime?
+  notes      String?
+  createdAt  DateTime       @default(now())
+  lines      PurchaseLine[]
+}
+
+model PurchaseLine {
+  id          Int           @id @default(autoincrement())
+  purchaseId  Int
+  purchase    PurchaseOrder @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  materialId  Int
+  material    Material      @relation(fields: [materialId], references: [id])
+  thicknessMm Float
+  color       String
+  widthMm     Int
+  kg          Float
+  pricePerKg  Float         @default(0)
+  receivedKg  Float         @default(0)
+}
+
+model Material {
+  id        Int     @id @default(autoincrement())
+  name      String  @unique // مجلفن، ملون، ألمنيوم
+  densityKgM3 Float @default(7850)
+  /// سعر البيع للكيلو (لعرض السعر)
+  pricePerKg Float @default(0)
+  coils     Coil[]
+  purchaseLines PurchaseLine[]
+}
+
+model Customer {
+  id     Int     @id @default(autoincrement())
+  name   String
+  phone  String?
+  orders Order[]
+}
+
+model Order {
+  id          Int         @id @default(autoincrement())
+  number      String      @unique
+  customerId  Int
+  customer    Customer    @relation(fields: [customerId], references: [id])
+  project     String?
+  dueDate     DateTime?
+  priority    Int         @default(2) // 1 عاجل، 2 عادي، 3 منخفض
+  notes       String?
+  status      OrderStatus @default(DRAFT)
+  createdById Int
+  createdBy   User        @relation(fields: [createdById], references: [id])
+  createdAt   DateTime    @default(now())
+  approvedAt  DateTime?
+  /// احتياج المواد عند الاعتماد: [{ key, materialName, thicknessMm, color, widthMm?, requiredKg, reservedKg }]
+  materialNeeds Json?
+  lines       OrderLine[]
+  workOrders  WorkOrder[]
+  reservations CoilReservation[]
+}
+
+model OrderLine {
+  id          Int      @id @default(autoincrement())
+  orderId     Int
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  position    Int
+  type        LineType
+  title       String
+  materialName String
+  thicknessMm Float
+  color       String
+  lengthMm    Int
+  quantity    Int
+  /// BRAKE: { segments, coloredSide } | PURLIN: { shape, web, flange, lip } | CORRUGATED: { profileCode } | SLITTING: { }
+  data        Json
+  stripWidthMm Float   // عرض الفرد / الشريحة المطلوبة من التشريح
+  weightKg    Float
+  bends       Int      @default(0)
+  machineKind MachineKind
+  workOrders  WorkOrder[]
+}
+
+model WorkOrder {
+  id          Int             @id @default(autoincrement())
+  orderId     Int
+  order       Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lineId      Int?
+  line        OrderLine?      @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  machineId   Int
+  machine     Machine         @relation(fields: [machineId], references: [id])
+  sequence    Int             // 1 = تشريح، 2 = تشكيل
+  description String
+  /// for slitting: { pattern: number[], runLengthM, coilWidthMm, materialKey }
+  data        Json?
+  plannedQty  Int
+  /// الاستهلاك النظري من اللفات (للتشريح والزنك) والاستهلاك الفعلي من الميزان
+  theoreticalKg Float?
+  actualKg    Float           @default(0)
+  movements   StockMovement[]
+  producedQty Int             @default(0)
+  scrapQty    Int             @default(0)
+  status      WorkOrderStatus @default(PENDING)
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  logs        ProductionLog[]
+}
+
+model ProductionLog {
+  id          Int       @id @default(autoincrement())
+  workOrderId Int
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  userId      Int
+  user        User      @relation(fields: [userId], references: [id])
+  goodQty     Int
+  scrapQty    Int
+  scrapReasonId Int?
+  scrapReason ScrapReason? @relation(fields: [scrapReasonId], references: [id])
+  note        String?
+  createdAt   DateTime  @default(now())
+}
+
+enum StockForm {
+  COIL
+  PLATE
+}
+
+model Coil {
+  id          Int        @id @default(autoincrement())
+  code        String     @unique
+  materialId  Int
+  material    Material   @relation(fields: [materialId], references: [id])
+  thicknessMm Float
+  color       String
+  widthMm     Int
+  weightKg    Float
+  remainingKg Float
+  status      CoilStatus @default(AVAILABLE)
+  /// بواقي: لفة صغيرة متبقية تُستخدم في الأعمال الصغيرة
+  isRemnant   Boolean    @default(false)
+  /// COIL = لفة · PLATE = ربطة ألواح (طولها plateLengthMm)
+  form        StockForm  @default(COIL)
+  plateLengthMm Int?
+  receivedAt  DateTime   @default(now())
+  reservations CoilReservation[]
+  movements   StockMovement[]
+}
+
+model CoilReservation {
+  id       Int   @id @default(autoincrement())
+  coilId   Int
+  coil     Coil  @relation(fields: [coilId], references: [id])
+  orderId  Int
+  order    Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kg       Float
+  released Boolean @default(false)
+}
+
+model StockMovement {
+  id        Int          @id @default(autoincrement())
+  coilId    Int
+  coil      Coil         @relation(fields: [coilId], references: [id])
+  type      MovementType
+  kg        Float
+  workOrderId Int?
+  workOrder WorkOrder?   @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  reference String?
+  createdAt DateTime     @default(now())
+}
+
+model ProfileTemplate {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  /// { segments: {length, angle}[], coloredSide }
+  data      Json
+  createdAt DateTime @default(now())
+}
+
+model CorrugatedProfile {
+  id           Int    @id @default(autoincrement())
+  code         String @unique
+  name         String
+  coilWidthMm  Int    // عرض الصاج الداخل للماكينة
+  coverWidthMm Int    // العرض المغطى
+}
+
+model Setting {
+  key   String @id
+  value String
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  action    String
+  entity    String
+  entityId  Int?
+  details   String?
+  createdAt DateTime @default(now())
+}
