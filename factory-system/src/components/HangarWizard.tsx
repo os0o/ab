@@ -43,9 +43,9 @@ export default function HangarWizard({ materials, colors, profiles, onAdd, onClo
         </button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
-        <div className="space-y-4">
-          <fieldset className="grid gap-3 md:grid-cols-4">
+      <div className="@container"><div className="grid gap-4 @5xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="@container min-w-0 space-y-4">
+          <fieldset className="grid min-w-0 grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
             <legend className="mb-2 font-semibold text-brand-700">المبنى</legend>
             <M label="العرض (البحر)" v={h.spanMm} on={(v) => set({ spanMm: v })} />
             <M label="الطول" v={h.lengthMm} on={(v) => set({ lengthMm: v })} />
@@ -70,7 +70,7 @@ export default function HangarWizard({ materials, colors, profiles, onAdd, onClo
             </div>
           </fieldset>
 
-          <fieldset className="grid gap-3 md:grid-cols-3">
+          <fieldset className="grid min-w-0 grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-3">
             <legend className="mb-2 font-semibold text-brand-700">المدادات</legend>
             <SectionPick label="مداد السقف" s={h.roofPurlin} on={(s) => set({ roofPurlin: s })} materials={materials} />
             <SectionPick label="مداد الجدار" s={h.girt} on={(s) => set({ girt: s })} materials={materials} />
@@ -79,10 +79,10 @@ export default function HangarWizard({ materials, colors, profiles, onAdd, onClo
             <N label="تراكب المدادات مم" v={h.purlinLapMm} on={(v) => set({ purlinLapMm: v })} />
           </fieldset>
 
-          <fieldset className="grid gap-3 md:grid-cols-4">
+          <fieldset className="grid min-w-0 grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
             <legend className="mb-2 font-semibold text-brand-700">الزنك والفلاشنج</legend>
             {(["roofSheet", "wallSheet"] as const).map((k) => (
-              <div key={k} className="col-span-full grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 md:grid-cols-4">
+              <div key={k} className="col-span-full grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 @sm:grid-cols-2 @2xl:grid-cols-4">
                 <div className="col-span-full text-sm font-semibold">{k === "roofSheet" ? "زنك السقف" : "زنك الجدران"}</div>
                 <label className="field">
                   <span className="text-xs">نوع التضليع</span>
@@ -129,7 +129,7 @@ export default function HangarWizard({ materials, colors, profiles, onAdd, onClo
           </fieldset>
         </div>
 
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {r && <HangarSketch h={h} rise={r.rise} rows={r.roofPurlinRows} girtRows={r.sideGirtRows} bays={r.bays} />}
           {r && (
             <div className="grid grid-cols-2 gap-2 text-sm">
@@ -147,7 +147,7 @@ export default function HangarWizard({ materials, colors, profiles, onAdd, onClo
             </div>
           ))}
         </div>
-      </div>
+      </div></div>
 
       {r && (
         <div className="overflow-x-auto">
@@ -225,7 +225,7 @@ function SectionPick({ label, s, on, materials }: { label: string; s: Section; o
     </label>
   );
   return (
-    <div className="col-span-full grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-3 xl:grid-cols-6">
+    <div className="col-span-full grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 @lg:grid-cols-3 @3xl:grid-cols-6">
       <div className="col-span-full text-sm font-semibold">{label}</div>
       <label className="field">
         <span className="text-xs">الشكل</span>

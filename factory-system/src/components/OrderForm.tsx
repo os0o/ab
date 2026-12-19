@@ -180,7 +180,7 @@ export default function OrderForm(props: Props) {
 
   return (
     <div className="space-y-4">
-      <section className="card grid gap-3 md:grid-cols-3">
+      <section className="card grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <label className="field">
           <span>العميل *</span>
           <input className="input" list="customers" value={header.customerName} onChange={(e) => setHeader({ ...header, customerName: e.target.value })} />
@@ -271,7 +271,7 @@ export default function OrderForm(props: Props) {
 
             {open && (
               <div className="mt-4 space-y-4">
-                <div className="grid gap-3 md:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <label className="field">
                     <span>الوصف (اختياري)</span>
                     <input className="input" value={l.title} onChange={(e) => update(l.key, { title: e.target.value })} />
@@ -311,7 +311,7 @@ export default function OrderForm(props: Props) {
                       templates={props.templates}
                       onSaveTemplate={saveTemplateAction}
                     />
-                    <div className="grid gap-3 md:grid-cols-4">
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                       <NumField label="طول القطعة مم" value={l.lengthMm} onChange={(v) => update(l.key, { lengthMm: v })} />
                       <NumField label="العدد" value={l.quantity} onChange={(v) => update(l.key, { quantity: v })} />
                       <Calc rs={rs} />
@@ -320,7 +320,7 @@ export default function OrderForm(props: Props) {
                 )}
 
                 {l.type === "SLITTING" && (
-                  <div className="grid gap-3 md:grid-cols-4">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <NumField label="عرض الشريحة مم" value={l.stripWidthMm} onChange={(v) => update(l.key, { stripWidthMm: v })} />
                     <NumField label="الطول مم" value={l.lengthMm} onChange={(v) => update(l.key, { lengthMm: v })} />
                     <NumField label="العدد" value={l.quantity} onChange={(v) => update(l.key, { quantity: v })} />
@@ -329,7 +329,7 @@ export default function OrderForm(props: Props) {
                 )}
 
                 {l.type === "PURLIN" && (
-                  <div className="grid gap-4 md:grid-cols-[1fr_280px]">
+                  <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
                     <div className="space-y-3">
                       <div className="flex gap-2">
                         {(["C", "Z"] as const).map((s) => (

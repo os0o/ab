@@ -9,7 +9,7 @@ export default function LoginPage() {
           <Logo className="h-11 w-11" />
           <div className="text-xl font-bold">نظام المصنع</div>
         </div>
-        <svg viewBox="0 0 600 320" className="absolute inset-x-0 bottom-24 mx-auto w-[90%] opacity-90" aria-hidden>
+        <svg viewBox="0 0 600 320" className="mx-auto my-8 w-full max-w-lg flex-1 opacity-90" aria-hidden>
           <defs>
             <linearGradient id="roof" x1="0" x2="0" y1="0" y2="1">
               <stop offset="0" stopColor="#3b6fe0" stopOpacity="0.55" />
