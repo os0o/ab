@@ -24,6 +24,7 @@ enum MachineKind {
   BRAKE_6M      // طعاجة 6 متر
   PURLIN_CZ     // المسحوب سي وزد
   CORRUGATED    // الزنك المضلع
+  LASER         // الليزر
 }
 
 enum MachineStatus {
@@ -38,6 +39,7 @@ enum LineType {
   PURLIN       // مسحوب سي أو زد
   CORRUGATED   // زنك مضلع
   SLITTING     // شرائح تشريح مباشرة
+  LASER        // قطع ليزر من ألواح
 }
 
 enum OrderStatus {
@@ -312,6 +314,11 @@ model ProductionLog {
   createdAt   DateTime  @default(now())
 }
 
+enum StockForm {
+  COIL
+  PLATE
+}
+
 model Coil {
   id          Int        @id @default(autoincrement())
   code        String     @unique
@@ -325,6 +332,9 @@ model Coil {
   status      CoilStatus @default(AVAILABLE)
   /// بواقي: لفة صغيرة متبقية تُستخدم في الأعمال الصغيرة
   isRemnant   Boolean    @default(false)
+  /// COIL = لفة · PLATE = ربطة ألواح (طولها plateLengthMm)
+  form        StockForm  @default(COIL)
+  plateLengthMm Int?
   receivedAt  DateTime   @default(now())
   reservations CoilReservation[]
   movements   StockMovement[]

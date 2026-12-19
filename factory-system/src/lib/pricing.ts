@@ -17,6 +17,8 @@ export async function getPriceList(): Promise<PriceList> {
     purlinPerMeter: await num("purlinPerMeter", 2),
     corrugatedPerM2: await num("corrugatedPerM2", 3),
     slittingPerKg: await num("slittingPerKg", 0.1),
+    laserPerMeter: await num("laserPerMeter", 1.5),
+    laserPerPierce: await num("laserPerPierce", 0.25),
     vatPct: await num("vatPct", 15),
   };
 }

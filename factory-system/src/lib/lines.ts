@@ -8,6 +8,10 @@ import {
   CorrugatedProfileDef,
   DEFAULT_BEND,
   developedWidth,
+  LaserPart,
+  laserGrossKg,
+  laserMinutes,
+  laserPart,
   MachineKindKey,
   purlinLabel,
   PurlinParams,
@@ -22,7 +26,8 @@ export type LineInput =
   | (Common & { type: "BRAKE"; segments: Segment[]; coloredSide: ColoredSide })
   | (Common & { type: "PURLIN"; purlin: PurlinParams })
   | (Common & { type: "CORRUGATED"; profileCode: string })
-  | (Common & { type: "SLITTING"; stripWidthMm: number });
+  | (Common & { type: "SLITTING"; stripWidthMm: number })
+  | (Common & { type: "LASER"; laser: LaserPart });
 
 export type ComputedLine = {
   type: LineInput["type"];
@@ -39,6 +44,8 @@ export type ComputedLine = {
   machineKind: MachineKindKey;
   /** للزنك: المساحة المغطاة م² */
   coveredM2?: number;
+  /** لليزر: الاستهلاك النظري من اللوح كجم (مع مسافات القص) */
+  grossKg?: number;
 };
 
 export type ComputeContext = {
@@ -53,6 +60,8 @@ export function computeLine(input: LineInput, ctx: ComputeContext): ComputeResul
   const bend = ctx.bend ?? DEFAULT_BEND;
   const density = ctx.densityFor?.(input.materialName) ?? 7850;
   const t = Number(input.thicknessMm);
+  // الدائرة طولها = قطرها
+  if (input.type === "LASER" && input.laser.shape === "CIRCLE") input = { ...input, lengthMm: input.laser.widthMm };
   const L = Math.round(Number(input.lengthMm));
   const q = Math.round(Number(input.quantity));
   if (!(t > 0)) return { ok: false, error: "السماكة مطلوبة" };
@@ -116,6 +125,38 @@ export function computeLine(input: LineInput, ctx: ComputeContext): ComputeResul
           bends: 0,
           machineKind: "CORRUGATED",
           coveredM2: tot.coveredM2,
+        },
+      };
+    }
+    case "LASER": {
+      const part = { ...input.laser, lengthMm: L };
+      const r = laserPart(part);
+      if (!r.ok) return { ok: false, error: r.error };
+      const c = r.calc;
+      const net = (c.netAreaMm2 * q * t * density) / 1e9;
+      const gross = laserGrossKg(c, q, t, density, 10, part.shape);
+      const minutes = laserMinutes(c, t);
+      const name = part.shape === "CIRCLE" ? `فلنجة Ø${part.widthMm}` : part.shape === "GUSSET" ? `كوع ${part.widthMm}×${L}` : `لوح ${part.widthMm}×${L}`;
+      const holes = part.holes > 0 ? ` · ${part.holes} ثقوب Ø${part.holeDiaMm}` : "";
+      return {
+        ok: true,
+        line: {
+          ...base,
+          type: "LASER",
+          title: input.title?.trim() || `${name} سماكة ${t}${holes}`,
+          data: {
+            laser: part,
+            netAreaMm2: Math.round(c.netAreaMm2),
+            cutLengthMm: Math.round(c.cutLengthMm),
+            pierces: c.pierces,
+            minutesPerPart: Math.round(minutes * 100) / 100,
+            grossKg: Math.round(gross * 100) / 100,
+          },
+          stripWidthMm: Math.min(c.boxW, c.boxL),
+          weightKg: net,
+          bends: 0,
+          machineKind: "LASER",
+          grossKg: gross,
         },
       };
     }

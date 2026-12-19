@@ -16,6 +16,7 @@ export default function HangarWizard({ materials, colors, profiles, onAdd, onClo
   const mat = materials[0]?.name ?? "";
   const painted = materials.find((m) => m.name.includes("ملون"))?.name ?? mat;
   const prof = profiles[0];
+  const black = materials.find((m) => m.name.includes("أسود"))?.name ?? mat;
   const [h, setH] = useState<HangarInput>(() => ({
     ...DEFAULT_HANGAR,
     roofPurlin: { ...DEFAULT_HANGAR.roofPurlin, materialName: mat, color: colors[0] ?? "" },
@@ -23,8 +24,11 @@ export default function HangarWizard({ materials, colors, profiles, onAdd, onClo
     roofSheet: { ...DEFAULT_HANGAR.roofSheet, materialName: painted, color: colors[1] ?? colors[0] ?? "", profileCode: prof?.code ?? "", coverWidthMm: prof?.coverWidthMm ?? 1000 },
     wallSheet: { ...DEFAULT_HANGAR.wallSheet, materialName: painted, color: colors[1] ?? colors[0] ?? "", profileCode: prof?.code ?? "", coverWidthMm: prof?.coverWidthMm ?? 1000 },
     flashing: { ...DEFAULT_HANGAR.flashing, materialName: painted, color: colors[1] ?? colors[0] ?? "" },
+    plates: { ...DEFAULT_HANGAR.plates!, materialName: black, color: black === mat ? (colors[0] ?? "") : "أسود" },
   }));
   const set = (p: Partial<HangarInput>) => setH((x) => ({ ...x, ...p }));
+  const pl = h.plates!;
+  const setPl = (p: Partial<NonNullable<HangarInput["plates"]>>) => set({ plates: { ...pl, ...p } });
   const r = useMemo(() => {
     if (!(h.spanMm > 0 && h.lengthMm > 0 && h.eaveHeightMm > 0 && h.baySpacingMm > 0 && h.purlinSpacingMm > 0 && h.girtSpacingMm > 0 && h.endBaySpacingMm > 0))
       return null;
@@ -127,6 +131,40 @@ export default function HangarWizard({ materials, colors, profiles, onAdd, onClo
               <input className="input" list="colors" value={h.flashing.color} onChange={(e) => set({ flashing: { ...h.flashing, color: e.target.value } })} />
             </label>
           </fieldset>
+
+          <fieldset className="grid min-w-0 grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
+            <legend className="mb-2 flex items-center gap-3 font-semibold text-brand-700">
+              ألواح الليزر
+              <label className="flex items-center gap-1.5 text-sm font-normal text-slate-600">
+                <input type="checkbox" checked={pl.enabled} onChange={(e) => setPl({ enabled: e.target.checked })} />
+                قواعد الأعمدة وكليتات المدادات
+              </label>
+            </legend>
+            {pl.enabled && (
+              <>
+                <label className="field">
+                  <span>المادة</span>
+                  <select className="input" value={pl.materialName} onChange={(e) => setPl({ materialName: e.target.value })}>
+                    {materials.map((m) => (
+                      <option key={m.name}>{m.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>اللون</span>
+                  <input className="input" list="colors" value={pl.color} onChange={(e) => setPl({ color: e.target.value })} />
+                </label>
+                <N label="عرض القاعدة مم" v={pl.baseWMm} on={(v) => setPl({ baseWMm: v })} />
+                <N label="طول القاعدة مم" v={pl.baseLMm} on={(v) => setPl({ baseLMm: v })} />
+                <N label="سماكة القاعدة مم" v={pl.baseTMm} on={(v) => setPl({ baseTMm: v })} />
+                <N label="ثقوب القاعدة (عدد)" v={pl.baseHoles} on={(v) => setPl({ baseHoles: v })} />
+                <N label="قطر ثقب القاعدة مم" v={pl.baseHoleDiaMm} on={(v) => setPl({ baseHoleDiaMm: v })} />
+                <N label="عرض الكليت مم" v={pl.cleatWMm} on={(v) => setPl({ cleatWMm: v })} />
+                <N label="سماكة الكليت مم" v={pl.cleatTMm} on={(v) => setPl({ cleatTMm: v })} />
+                <N label="قطر ثقب الكليت مم" v={pl.cleatHoleDiaMm} on={(v) => setPl({ cleatHoleDiaMm: v })} />
+              </>
+            )}
+          </fieldset>
         </div>
 
         <div className="min-w-0 space-y-3">
@@ -169,9 +207,10 @@ export default function HangarWizard({ materials, colors, profiles, onAdd, onClo
                     {l.type === "PURLIN" && `${l.section.shape} ${l.section.web}×${l.section.flange}×${l.section.lip} · ${l.section.thicknessMm} مم`}
                     {l.type === "CORRUGATED" && `${l.sheet.thicknessMm} مم · ${l.sheet.color}`}
                     {l.type === "BRAKE" && `${l.flashing.thicknessMm} مم · ${l.flashing.color} · مسار ${fmt(l.runMm / 1000, 1)} م`}
+                    {l.type === "LASER" && `${l.thicknessMm} مم · ${l.part.holes} ثقب Ø${l.part.holeDiaMm}`}
                   </td>
                   <td className="text-xs" dir="ltr">
-                    {l.type === "BRAKE" ? `${l.lengthMm} × ${l.quantity}` : l.cuts.map((c) => `${c.lengthMm} × ${c.quantity}`).join("   |   ")}
+                    {l.type === "BRAKE" ? `${l.lengthMm} × ${l.quantity}` : l.type === "LASER" ? `${l.part.widthMm}×${l.part.lengthMm} × ${l.quantity}` : l.cuts.map((c) => `${c.lengthMm} × ${c.quantity}`).join("   |   ")}
                   </td>
                 </tr>
               ))}

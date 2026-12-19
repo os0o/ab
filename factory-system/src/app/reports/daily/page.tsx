@@ -78,6 +78,7 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
               <th>قطع سليمة</th>
               <th>متر طولي</th>
               <th>م²</th>
+              <th>م قص ليزر</th>
               <th>الوزن طن</th>
               <th>تالف</th>
               <th>تالف كجم</th>
@@ -89,8 +90,9 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
               <tr key={m.id}>
                 <td className="font-semibold">{m.name}</td>
                 <td>{m.kind === "SLITTER" ? "—" : m.goodPcs}</td>
-                <td>{fmt(m.linearM)}</td>
+                <td>{m.kind === "LASER" ? "—" : fmt(m.linearM)}</td>
                 <td>{m.m2 ? fmt(m.m2) : "—"}</td>
+                <td>{m.kind === "LASER" ? fmt(m.cutM) : "—"}</td>
                 <td>{t(m.goodKg)}</td>
                 <td>{m.scrapPcs || "—"}</td>
                 <td className={m.scrapKg ? "text-red-600" : ""}>{m.scrapKg ? fmt(m.scrapKg) : "—"}</td>
@@ -156,7 +158,7 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
       </div>
 
       <section className="card overflow-x-auto">
-        <h2 className="mb-2 font-bold">حركة مخزون اللفات (كجم)</h2>
+        <h2 className="mb-2 font-bold">حركة المخزون: لفات وألواح (كجم)</h2>
         <table className="table">
           <thead>
             <tr>
@@ -166,7 +168,7 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
               <th>صادر</th>
               <th>تسوية</th>
               <th>رصيد آخر اليوم</th>
-              <th>لفات</th>
+              <th>العدد</th>
             </tr>
           </thead>
           <tbody>

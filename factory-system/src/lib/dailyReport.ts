@@ -13,6 +13,8 @@ export type MachineDay = {
   goodKg: number;
   scrapKg: number;
   downtimeMin: number;
+  /** الليزر: متر القص */
+  cutM: number;
 };
 
 export type StockRow = { key: string; opening: number; receipts: number; issues: number; adjust: number; closing: number; coils: number };
@@ -47,7 +49,7 @@ export async function dailyReport(date: string) {
 
   // ── إنتاج كل ماكينة ──
   const byMachine = new Map<number, MachineDay>(
-    machines.map((m) => [m.id, { id: m.id, name: m.name, kind: m.kind, goodPcs: 0, scrapPcs: 0, linearM: 0, m2: 0, goodKg: 0, scrapKg: 0, downtimeMin: 0 }]),
+    machines.map((m) => [m.id, { id: m.id, name: m.name, kind: m.kind, goodPcs: 0, scrapPcs: 0, linearM: 0, m2: 0, goodKg: 0, scrapKg: 0, downtimeMin: 0, cutM: 0 }]),
   );
   const scrapReasons = new Map<string, number>();
   for (const l of logs) {
@@ -57,7 +59,9 @@ export async function dailyReport(date: string) {
       const kgPer = w.line.weightKg / w.line.quantity;
       md.goodPcs += l.goodQty;
       md.scrapPcs += l.scrapQty;
-      md.linearM += (l.goodQty * w.line.lengthMm) / 1000;
+      const cut = (w.line.data as { cutLengthMm?: number }).cutLengthMm;
+      if (w.line.type === "LASER") md.cutM += ((cut ?? 0) * (l.goodQty + l.scrapQty)) / 1000;
+      else md.linearM += (l.goodQty * w.line.lengthMm) / 1000;
       const cov = (w.line.data as { coveredM2?: number }).coveredM2;
       if (cov) md.m2 += (cov / w.line.quantity) * l.goodQty;
       md.goodKg += kgPer * l.goodQty;
@@ -76,7 +80,7 @@ export async function dailyReport(date: string) {
     const md = byMachine.get(s.machineId);
     if (md) md.downtimeMin += overlapMin(s.startedAt, s.endedAt ?? new Date(), from, to);
   }
-  const machineRows = [...byMachine.values()].map((m) => ({ ...m, linearM: r1(m.linearM), m2: r1(m.m2), goodKg: r1(m.goodKg), scrapKg: r1(m.scrapKg), downtimeMin: Math.round(m.downtimeMin) }));
+  const machineRows = [...byMachine.values()].map((m) => ({ ...m, linearM: r1(m.linearM), m2: r1(m.m2), goodKg: r1(m.goodKg), scrapKg: r1(m.scrapKg), cutM: r1(m.cutM), downtimeMin: Math.round(m.downtimeMin) }));
   // الإنتاج النهائي = ماكينات التشكيل فقط (التشريح مرحلة وسيطة)
   const forming = machineRows.filter((m) => m.kind !== "SLITTER");
   const totals = {
@@ -85,6 +89,7 @@ export async function dailyReport(date: string) {
     goodPcs: forming.reduce((a, m) => a + m.goodPcs, 0),
     linearM: r1(forming.reduce((a, m) => a + m.linearM, 0)),
     m2: r1(forming.reduce((a, m) => a + m.m2, 0)),
+    cutM: r1(machineRows.reduce((a, m) => a + m.cutM, 0)),
   };
 
   // ── أرصدة اللفات: رصيد أول اليوم وآخره لكل صنف ──
@@ -94,7 +99,7 @@ export async function dailyReport(date: string) {
       .reduce((a, m) => a + (m.type === "RECEIPT" ? m.kg : m.type === "ISSUE" ? -m.kg : m.type === "ADJUST" ? m.kg : 0), 0);
   const stock = new Map<string, StockRow>();
   for (const c of coils) {
-    const key = `${c.material.name} ${c.thicknessMm} مم · ${c.color} · ${c.widthMm}`;
+    const key = `${c.material.name} ${c.thicknessMm} مم · ${c.color} · ${c.form === "PLATE" ? `ألواح ${c.widthMm}×${c.plateLengthMm}` : c.widthMm}`;
     const e = stock.get(key) ?? { key, opening: 0, receipts: 0, issues: 0, adjust: 0, closing: 0, coils: 0 };
     const closing = c.remainingKg - delta(c.id, to);
     const opening = c.remainingKg - delta(c.id, from);
@@ -176,8 +181,9 @@ export function whatsappSummary(r: DailyReport, company: string) {
   lines.push(`*التالف:* ${r.totals.scrapKg} كجم (${scrapPct}%)`);
   lines.push("");
   for (const m of r.machineRows) {
-    if (!m.goodPcs && !m.linearM && !m.downtimeMin) continue;
+    if (!m.goodPcs && !m.linearM && !m.cutM && !m.downtimeMin) continue;
     const parts = [m.kind === "SLITTER" ? `${m.linearM} م تشغيل` : `${m.goodPcs} قطعة`, `${t(m.goodKg)} طن`];
+    if (m.cutM) parts.push(`${m.cutM} م قص`);
     if (m.scrapPcs) parts.push(`تالف ${m.scrapPcs}`);
     if (m.downtimeMin) parts.push(`توقف ${(m.downtimeMin / 60).toFixed(1)} س`);
     lines.push(`▫️ ${m.name}: ${parts.join(" · ")}`);

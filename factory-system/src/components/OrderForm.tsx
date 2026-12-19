@@ -2,8 +2,9 @@
 // صفحة تنزيل الأوردر: رأس الأوردر + بنود (طعاجة مرسومة، مسحوب، زنك، تشريح) مع حساب لحظي
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { BendSettings, ColoredSide, CorrugatedProfileDef, PurlinShape, Segment } from "@/lib/calc";
-import { MACHINE_LABELS, purlinSegments } from "@/lib/calc";
+import type { BendSettings, ColoredSide, CorrugatedProfileDef, LaserPart, LaserShape, PurlinShape, Segment } from "@/lib/calc";
+import { LASER_SHAPE_LABELS, laserPart, MACHINE_LABELS, nestOnPlate, purlinSegments } from "@/lib/calc";
+import LaserPartSvg from "./LaserPartSvg";
 import { computeLine, LineInput } from "@/lib/lines";
 import { fmt, LINE_TYPE_LABELS } from "@/lib/labels";
 import ProfileEditor, { Template } from "./ProfileEditor";
@@ -31,7 +32,17 @@ export type DraftLine = {
   stripWidthMm: number;
   // PURLIN / CORRUGATED: قائمة أطوال
   cuts: CutRow[];
+  // LASER
+  laser: LaserPart;
 };
+
+export const DEFAULT_LASER: LaserPart = { shape: "RECT", widthMm: 300, lengthMm: 400, holes: 4, holeDiaMm: 22, innerDiaMm: 0, snipMm: 20 };
+const PLATES = [
+  [1250, 2500],
+  [1500, 3000],
+  [1500, 6000],
+  [2000, 6000],
+] as const;
 
 export type OrderHeader = {
   customerName: string;
@@ -58,15 +69,15 @@ type Props = {
 let seq = 0;
 const newKey = () => `l${Date.now()}_${seq++}`;
 
-export function blankLine(type: LineInput["type"], prev?: DraftLine, defaults?: { material: string; color: string; thickness: number; profile: string }): DraftLine {
+export function blankLine(type: LineInput["type"], prev?: DraftLine, defaults?: { material: string; color: string; thickness: number; profile: string; plateMaterial?: string }): DraftLine {
   return {
     key: newKey(),
     type,
     title: "",
-    materialName: prev?.materialName ?? defaults?.material ?? "",
-    thicknessMm: prev?.thicknessMm ?? defaults?.thickness ?? 0.5,
+    materialName: (type === "LASER" ? defaults?.plateMaterial : undefined) ?? prev?.materialName ?? defaults?.material ?? "",
+    thicknessMm: type === "LASER" ? (prev?.type === "LASER" ? prev.thicknessMm : 12) : (prev?.thicknessMm ?? defaults?.thickness ?? 0.5),
     color: prev?.color ?? defaults?.color ?? "",
-    lengthMm: type === "SLITTING" ? 1000 : 3000,
+    lengthMm: type === "SLITTING" ? 1000 : type === "LASER" ? 400 : 3000,
     quantity: 1,
     segments: [],
     coloredSide: "left",
@@ -74,6 +85,7 @@ export function blankLine(type: LineInput["type"], prev?: DraftLine, defaults?: 
     profileCode: defaults?.profile ?? "",
     stripWidthMm: 300,
     cuts: [{ lengthMm: 6000, quantity: 1 }],
+    laser: { ...DEFAULT_LASER },
   };
 }
 
@@ -89,6 +101,8 @@ export function expandLine(d: DraftLine): LineInput[] {
       return d.cuts.map((c) => ({ ...common, type: "PURLIN", lengthMm: c.lengthMm, quantity: c.quantity, purlin: d.purlin }));
     case "CORRUGATED":
       return d.cuts.map((c) => ({ ...common, type: "CORRUGATED", lengthMm: c.lengthMm, quantity: c.quantity, profileCode: d.profileCode }));
+    case "LASER":
+      return [{ ...common, type: "LASER", lengthMm: d.lengthMm, quantity: d.quantity, laser: { ...d.laser, lengthMm: d.lengthMm } }];
   }
 }
 
@@ -99,6 +113,7 @@ export default function OrderForm(props: Props) {
     color: props.colors[0] ?? "",
     thickness: props.thicknesses[0] ?? 0.5,
     profile: props.profiles[0]?.code ?? "",
+    plateMaterial: props.materials.find((m) => m.name.includes("أسود"))?.name,
   };
   const [header, setHeader] = useState<OrderHeader>(
     props.initialHeader ?? { customerName: "", customerPhone: "", project: "", dueDate: "", priority: 2, notes: "" },
@@ -149,6 +164,8 @@ export default function OrderForm(props: Props) {
           purlin: { shape: g.section.shape, web: g.section.web, flange: g.section.flange, lip: g.section.lip },
           cuts: g.cuts,
         };
+      if (g.type === "LASER")
+        return { ...b, title: g.title, materialName: g.materialName, thicknessMm: g.thicknessMm, color: g.color, laser: g.part, lengthMm: g.part.lengthMm, quantity: g.quantity };
       if (g.type === "CORRUGATED")
         return { ...b, title: g.title, materialName: g.sheet.materialName, thicknessMm: g.sheet.thicknessMm, color: g.sheet.color, profileCode: g.sheet.profileCode, cuts: g.cuts };
       return {
@@ -238,7 +255,7 @@ export default function OrderForm(props: Props) {
               <span className="text-slate-600">{l.title || okLines[0]?.title}</span>
               {okLines[0] && (
                 <span className="text-sm text-slate-500">
-                  {MACHINE_LABELS[okLines[0].machineKind]} · عرض الفرد {fmt(okLines[0].stripWidthMm)} مم · {fmt(kg, 2)} كجم
+                  {MACHINE_LABELS[okLines[0].machineKind]} · {l.type === "LASER" ? `${okLines[0].quantity} قطعة` : `عرض الفرد ${fmt(okLines[0].stripWidthMm)} مم`} · {fmt(kg, 2)} كجم
                 </span>
               )}
               {firstErr && !firstErr.ok && <span className="text-sm text-red-600">{firstErr.error}</span>}
@@ -262,6 +279,12 @@ export default function OrderForm(props: Props) {
                 </button>
               </div>
             </div>
+
+            {!open && l.type === "LASER" && (
+              <div className="mt-2 w-40">
+                <LaserPartSvg part={l.laser} lengthMm={l.lengthMm} height={110} />
+              </div>
+            )}
 
             {!open && l.type === "BRAKE" && l.segments.length > 0 && (
               <div className="mt-2 max-w-xs">
@@ -357,6 +380,8 @@ export default function OrderForm(props: Props) {
                   </div>
                 )}
 
+                {l.type === "LASER" && <LaserEditor l={l} rs={rs} onChange={(patch) => update(l.key, patch)} />}
+
                 {l.type === "CORRUGATED" && (
                   <div className="space-y-3">
                     <label className="field max-w-sm">
@@ -403,6 +428,9 @@ export default function OrderForm(props: Props) {
         </button>
         <button type="button" className="btn-secondary" onClick={() => add("SLITTING")}>
           + شرائح تشريح
+        </button>
+        <button type="button" className="btn-secondary" onClick={() => add("LASER")}>
+          + قطع ليزر
         </button>
       </section>
 
@@ -496,12 +524,74 @@ function Calc({ rs }: { rs: ReturnType<typeof computeLine>[] }) {
   const m2 = ok.reduce((a, b) => a + (b.coveredM2 ?? 0), 0);
   return (
     <div className="col-span-full flex flex-wrap gap-4 rounded bg-blue-50 p-2 text-sm text-blue-900">
-      <span>عرض الفرد: <b>{fmt(ok[0].stripWidthMm)} مم</b></span>
+      {ok[0].type !== "LASER" && <span>عرض الفرد: <b>{fmt(ok[0].stripWidthMm)} مم</b></span>}
       {ok[0].bends > 0 && <span>الثنيات: <b>{ok[0].bends}</b></span>}
       <span>القطع: <b>{qty}</b></span>
       <span>الوزن: <b>{fmt(kg, 2)} كجم</b></span>
       {m2 > 0 && <span>المساحة المغطاة: <b>{fmt(m2, 2)} م²</b></span>}
       <span>الماكينة: <b>{[...new Set(ok.map((l) => MACHINE_LABELS[l.machineKind]))].join("، ")}</b></span>
+    </div>
+  );
+}
+
+function LaserEditor({ l, rs, onChange }: { l: DraftLine; rs: ReturnType<typeof computeLine>[]; onChange: (p: Partial<DraftLine>) => void }) {
+  const [plate, setPlate] = useState(1);
+  const p = l.laser;
+  const set = (patch: Partial<LaserPart>) => onChange({ laser: { ...p, ...patch } });
+  const L = p.shape === "CIRCLE" ? p.widthMm : l.lengthMm;
+  const check = laserPart({ ...p, lengthMm: L });
+  const nest = check.ok ? nestOnPlate(check.calc, l.quantity, PLATES[plate][0], PLATES[plate][1], 10, p.shape) : null;
+  const ok = rs[0]?.ok ? rs[0].line : null;
+  const d = (ok?.data ?? {}) as { cutLengthMm?: number; pierces?: number; minutesPerPart?: number; grossKg?: number };
+  return (
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          {(Object.keys(LASER_SHAPE_LABELS) as LaserShape[]).map((s) => (
+            <button key={s} type="button" className={p.shape === s ? "btn-primary" : "btn-secondary"} onClick={() => set({ shape: s })}>
+              {LASER_SHAPE_LABELS[s]}
+            </button>
+          ))}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <NumField label={p.shape === "CIRCLE" ? "القطر الخارجي مم" : p.shape === "GUSSET" ? "الضلع الأفقي مم" : "العرض مم"} value={p.widthMm} onChange={(v) => set({ widthMm: v })} />
+          {p.shape !== "CIRCLE" && <NumField label={p.shape === "GUSSET" ? "الضلع الرأسي مم" : "الطول مم"} value={l.lengthMm} onChange={(v) => onChange({ lengthMm: v })} />}
+          {p.shape === "CIRCLE" && <NumField label="فتحة الوسط مم (0 بدون)" value={p.innerDiaMm ?? 0} onChange={(v) => set({ innerDiaMm: v })} />}
+          {p.shape === "GUSSET" && <NumField label="قص الزاوية للحام مم" value={p.snipMm ?? 0} onChange={(v) => set({ snipMm: v })} />}
+          <NumField label="العدد" value={l.quantity} onChange={(v) => onChange({ quantity: v })} />
+          <NumField label="عدد الثقوب" value={p.holes} onChange={(v) => set({ holes: v })} />
+          <NumField label="قطر الثقب مم" value={p.holeDiaMm} onChange={(v) => set({ holeDiaMm: v })} />
+        </div>
+        <Calc rs={rs} />
+        {ok && (
+          <div className="grid gap-2 rounded-xl bg-slate-50 p-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+            <span>طول القص: <b>{fmt(((d.cutLengthMm ?? 0) * l.quantity) / 1000, 1)} م</b></span>
+            <span>عدد الثقب: <b>{fmt((d.pierces ?? 0) * l.quantity, 0)}</b></span>
+            <span>زمن الليزر: <b>{fmt((d.minutesPerPart ?? 0) * l.quantity, 0)} دقيقة</b></span>
+            <span>المستهلك من اللوح: <b>{fmt(d.grossKg ?? 0, 1)} كجم</b></span>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 p-3 text-sm">
+          <span className="font-semibold">ترتيب على لوح</span>
+          <select className="input w-auto" value={plate} onChange={(e) => setPlate(Number(e.target.value))}>
+            {PLATES.map(([w, len], i) => (
+              <option key={i} value={i}>
+                {w} × {len}
+              </option>
+            ))}
+          </select>
+          {nest ? (
+            <span>
+              <b>{nest.perPlate}</b> قطعة في اللوح الواحد (استغلال <b>{nest.utilizationPct}%</b>) · يحتاج الأوردر <b>{nest.plates}</b> لوح
+            </span>
+          ) : (
+            <span className="text-red-600">القطعة أكبر من اللوح</span>
+          )}
+        </div>
+      </div>
+      <div className="rounded-xl border border-slate-200 bg-white p-2">
+        <LaserPartSvg part={p} lengthMm={L} height={240} />
+      </div>
     </div>
   );
 }

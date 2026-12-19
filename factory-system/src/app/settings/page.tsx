@@ -104,6 +104,14 @@ export default async function SettingsPage() {
             <input name="slittingPerKg" type="number" step="0.01" className="input" defaultValue={prices.slittingPerKg} />
           </label>
           <label className="field">
+            <span>الليزر لكل متر قص</span>
+            <input name="laserPerMeter" type="number" step="0.01" className="input" defaultValue={prices.laserPerMeter} />
+          </label>
+          <label className="field">
+            <span>الليزر لكل ثقب</span>
+            <input name="laserPerPierce" type="number" step="0.01" className="input" defaultValue={prices.laserPerPierce} />
+          </label>
+          <label className="field">
             <span>الضريبة %</span>
             <input name="vatPct" type="number" step="0.1" className="input" defaultValue={prices.vatPct} />
           </label>

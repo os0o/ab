@@ -150,12 +150,32 @@ export async function receiveCoilAction(_: unknown, form: FormData): Promise<{ e
   const thicknessMm = Number(form.get("thicknessMm"));
   const color = String(form.get("color") ?? "").trim();
   const widthMm = Number(form.get("widthMm"));
-  const weightKg = Number(form.get("weightKg"));
+  const isPlate = form.get("form") === "PLATE";
+  const plateLengthMm = isPlate ? Number(form.get("plateLengthMm")) : 0;
+  if (isPlate && !(plateLengthMm > 0)) return { error: "اكتب طول اللوح" };
+  let weightKg = Number(form.get("weightKg"));
+  if (isPlate && !(weightKg > 0)) {
+    // الوزن من عدد الألواح إذا لم يُوزن
+    const plates = Number(form.get("plates"));
+    const mat = await prisma.material.findUnique({ where: { id: materialId } });
+    if (plates > 0 && mat) weightKg = Math.round(((widthMm * plateLengthMm * thicknessMm * mat.densityKgM3) / 1e9) * plates * 10) / 10;
+  }
   if (!code || !materialId || !(thicknessMm > 0) || !color || !(widthMm > 0) || !(weightKg > 0))
-    return { error: "أكمل كل بيانات اللفة" };
-  if (await prisma.coil.findUnique({ where: { code } })) return { error: "رقم اللفة مستخدم" };
+    return { error: isPlate ? "أكمل بيانات الألواح (الوزن أو عدد الألواح)" : "أكمل كل بيانات اللفة" };
+  if (await prisma.coil.findUnique({ where: { code } })) return { error: "الرقم مستخدم" };
   const coil = await prisma.coil.create({
-    data: { code, materialId, thicknessMm, color, widthMm, weightKg, remainingKg: weightKg, movements: { create: { type: "RECEIPT", kg: weightKg, reference: "استلام" } } },
+    data: {
+      code,
+      materialId,
+      thicknessMm,
+      color,
+      widthMm,
+      weightKg,
+      remainingKg: weightKg,
+      form: isPlate ? "PLATE" : "COIL",
+      plateLengthMm: isPlate ? plateLengthMm : null,
+      movements: { create: { type: "RECEIPT", kg: weightKg, reference: "استلام" } },
+    },
   });
   await audit(user.id, "receive", "coil", coil.id);
   revalidatePath("/inventory");
@@ -178,7 +198,7 @@ export async function adjustCoilAction(coilId: number, actualKg: number): Promis
 
 export async function saveSettingsAction(_: unknown, form: FormData): Promise<{ error?: string; ok?: boolean }> {
   const user = await requireUser([]);
-  const keys = ["kFactor", "radiusFactor", "hemFactor", "coilWidths", "edgeTrimMm", "minStockKg", "bendPerMeter", "purlinPerMeter", "corrugatedPerM2", "slittingPerKg", "vatPct", "shiftStart", "shiftEnd", "companyName", "extraModules", "remnantKg"];
+  const keys = ["kFactor", "radiusFactor", "hemFactor", "coilWidths", "edgeTrimMm", "minStockKg", "bendPerMeter", "purlinPerMeter", "corrugatedPerM2", "slittingPerKg", "laserPerMeter", "laserPerPierce", "vatPct", "shiftStart", "shiftEnd", "companyName", "extraModules", "remnantKg"];
   for (const key of keys) {
     const value = String(form.get(key) ?? "").trim();
     if (!value) continue;

@@ -3,10 +3,26 @@
 
 import type { Segment } from "./geometry";
 import type { PurlinShape } from "./purlin";
+import type { LaserPart } from "./laser";
 
 export type Section = { shape: PurlinShape; web: number; flange: number; lip: number; thicknessMm: number; materialName: string; color: string };
 export type Sheet = { profileCode: string; coverWidthMm: number; thicknessMm: number; materialName: string; color: string };
 export type Flashing = { thicknessMm: number; materialName: string; color: string; pieceMm: number; lapMm: number };
+
+/** ألواح الليزر للهيكل: قواعد الأعمدة وألواح تثبيت المدادات */
+export type Plates = {
+  enabled: boolean;
+  materialName: string;
+  color: string;
+  baseWMm: number;
+  baseLMm: number;
+  baseTMm: number;
+  baseHoles: number;
+  baseHoleDiaMm: number;
+  cleatWMm: number;
+  cleatTMm: number;
+  cleatHoleDiaMm: number;
+};
 
 export type HangarInput = {
   spanMm: number; // العرض
@@ -29,6 +45,7 @@ export type HangarInput = {
   roofSheet: Sheet;
   wallSheet: Sheet;
   flashing: Flashing;
+  plates?: Plates;
 };
 
 export type Cut = { lengthMm: number; quantity: number };
@@ -36,7 +53,8 @@ export type Cut = { lengthMm: number; quantity: number };
 export type GeneratedLine =
   | { type: "PURLIN"; group: string; title: string; section: Section; cuts: Cut[] }
   | { type: "CORRUGATED"; group: string; title: string; sheet: Sheet; cuts: Cut[] }
-  | { type: "BRAKE"; group: string; title: string; flashing: Flashing; segments: Segment[]; lengthMm: number; quantity: number; runMm: number };
+  | { type: "BRAKE"; group: string; title: string; flashing: Flashing; segments: Segment[]; lengthMm: number; quantity: number; runMm: number }
+  | { type: "LASER"; group: string; title: string; materialName: string; thicknessMm: number; color: string; part: LaserPart; quantity: number };
 
 export type HangarResult = {
   rise: number;
@@ -219,6 +237,38 @@ export function generateHangar(h: HangarInput): HangarResult {
   if (h.cladEnds && h.cladSides) addTrim("زاوية الأركان الخارجية", "CORNER", gable ? 4 * H : 2 * H + 2 * (H + rise));
   if (h.cladEnds || h.cladSides) addTrim("فلاشنج القاعدة", "BASE", (h.cladSides ? 2 * L : 0) + (h.cladEnds ? 2 * W : 0));
 
+  // ── ألواح الليزر: قواعد الأعمدة وألواح تثبيت المدادات (كليت) ──
+  const pl = h.plates;
+  if (pl?.enabled) {
+    const frames = bays.length + 1;
+    const endPosts = h.cladEnds ? Math.max(0, bayLengths(W, h.endBaySpacingMm).length - 1) * 2 : 0;
+    const columns = frames * 2 + endPosts;
+    const mk = (title: string, part: LaserPart, quantity: number, t: number) =>
+      quantity > 0 && lines.push({ type: "LASER", group: "ألواح الليزر", title, materialName: pl.materialName, thicknessMm: t, color: pl.color, part, quantity });
+    mk(
+      `قواعد الأعمدة ${pl.baseWMm}×${pl.baseLMm}×${pl.baseTMm}`,
+      { shape: "RECT", widthMm: pl.baseWMm, lengthMm: pl.baseLMm, holes: pl.baseHoles, holeDiaMm: pl.baseHoleDiaMm },
+      columns,
+      pl.baseTMm,
+    );
+    // كل صف مدادات يحتاج كليت على كل إطار
+    const roofCleats = roofPurlinRows * slopes * frames;
+    mk(
+      `كليت مدادات السقف ${pl.cleatWMm}×${h.roofPurlin.web}`,
+      { shape: "RECT", widthMm: pl.cleatWMm, lengthMm: h.roofPurlin.web, holes: 2, holeDiaMm: pl.cleatHoleDiaMm },
+      roofCleats,
+      pl.cleatTMm,
+    );
+    const highRows = gable ? sideGirtRows : Math.max(1, Math.ceil((H + rise) / h.girtSpacingMm - 1e-9));
+    const wallCleats = (h.cladSides ? (sideGirtRows + highRows) * frames : 0) + (h.cladEnds ? sideGirtRows * (endPosts + 4) : 0);
+    mk(
+      `كليت مدادات الجدران ${pl.cleatWMm}×${h.girt.web}`,
+      { shape: "RECT", widthMm: pl.cleatWMm, lengthMm: h.girt.web, holes: 2, holeDiaMm: pl.cleatHoleDiaMm },
+      wallCleats,
+      pl.cleatTMm,
+    );
+  }
+
   if (h.purlinSpacingMm > 1800) warnings.push("مسافة المدادات أكبر من 1.8 م: تأكد من تحمّل الزنك والأحمال");
   if (h.baySpacingMm > 7500 && h.roofPurlin.web < 250) warnings.push("مسافة الإطارات كبيرة على مقاس المداد المختار");
 
@@ -250,4 +300,17 @@ export const DEFAULT_HANGAR: Omit<HangarInput, "roofSheet" | "wallSheet"> & { ro
   roofSheet: { profileCode: "", thicknessMm: 0.5, materialName: "", color: "" },
   wallSheet: { profileCode: "", thicknessMm: 0.4, materialName: "", color: "" },
   flashing: { thicknessMm: 0.5, materialName: "", color: "", pieceMm: 3000, lapMm: 100 },
+  plates: {
+    enabled: true,
+    materialName: "",
+    color: "",
+    baseWMm: 300,
+    baseLMm: 400,
+    baseTMm: 16,
+    baseHoles: 4,
+    baseHoleDiaMm: 24,
+    cleatWMm: 100,
+    cleatTMm: 6,
+    cleatHoleDiaMm: 14,
+  },
 };

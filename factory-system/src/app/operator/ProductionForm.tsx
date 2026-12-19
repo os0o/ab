@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { issueCoilAction, logProductionAction } from "@/app/actions";
 
-export type CoilOption = { id: number; code: string; remainingKg: number; widthMm: number; reservedHere: boolean; isRemnant: boolean };
+export type CoilOption = { id: number; code: string; remainingKg: number; widthMm: number; reservedHere: boolean; isRemnant: boolean; plateKg?: number };
 
 export default function ProductionForm({
   woId,
@@ -31,6 +31,7 @@ export default function ProductionForm({
   const [pending, start] = useTransition();
   const [coilId, setCoilId] = useState<number | "">(coils?.find((c) => c.reservedHere)?.id ?? coils?.[0]?.id ?? "");
   const [after, setAfter] = useState<string>("");
+  const [plates, setPlates] = useState<string>("");
   const [issueMsg, setIssueMsg] = useState("");
   const coil = coils?.find((c) => c.id === coilId);
   const submit = (finish: boolean) =>
@@ -45,19 +46,42 @@ export default function ProductionForm({
       {coils && (
         <div className="space-y-2 rounded border border-amber-200 bg-white p-2">
           <div className="text-sm font-semibold">
-            صرف من لفة (وزن الميزان) · النظري {theoreticalKg ? theoreticalKg.toFixed(1) : "—"} كجم · المصروف فعلياً {(actualKg ?? 0).toFixed(1)} كجم
+            صرف من المخزون (وزن الميزان) · النظري {theoreticalKg ? theoreticalKg.toFixed(1) : "—"} كجم · المصروف فعلياً {(actualKg ?? 0).toFixed(1)} كجم
           </div>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
-            <select className="input" value={coilId} onChange={(e) => setCoilId(Number(e.target.value))}>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <select
+              className="input sm:col-span-2"
+              value={coilId}
+              onChange={(e) => {
+                setCoilId(Number(e.target.value));
+                setPlates("");
+                setAfter("");
+              }}
+            >
               {coils.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.code} · {c.remainingKg} كجم · عرض {c.widthMm}
+                  {c.code} · {c.remainingKg} كجم · {c.plateKg ? `ألواح ${c.widthMm} (${Math.floor(c.remainingKg / c.plateKg)} لوح)` : `عرض ${c.widthMm}`}
                   {c.reservedHere ? " · محجوزة لهذا الأوردر" : ""}
                   {c.isRemnant ? " · بواقي" : ""}
                 </option>
               ))}
             </select>
-            <input className="input" type="number" step="0.1" min={0} placeholder="وزن اللفة بعد التشغيل كجم" value={after} onChange={(e) => setAfter(e.target.value)} />
+            {coil?.plateKg ? (
+              <input
+                className="input"
+                type="number"
+                min={0}
+                step={1}
+                placeholder={`عدد الألواح المستخدمة (اللوح ${coil.plateKg} كجم)`}
+                value={plates}
+                onChange={(e) => {
+                  setPlates(e.target.value);
+                  const n = Number(e.target.value);
+                  setAfter(e.target.value === "" || !(n > 0) ? "" : String(Math.max(0, Math.round((coil.remainingKg - n * coil.plateKg!) * 10) / 10)));
+                }}
+              />
+            ) : null}
+            <input className="input" type="number" step="0.1" min={0} placeholder="الوزن المتبقي بعد التشغيل كجم" value={after} onChange={(e) => setAfter(e.target.value)} />
             <button
               className="btn-secondary"
               disabled={pending || !coilId || after === ""}
@@ -66,7 +90,10 @@ export default function ProductionForm({
                   setIssueMsg("");
                   const r = await issueCoilAction(woId, Number(coilId), Number(after));
                   setIssueMsg(r.ok ? `تم صرف ${r.used} كجم من ${coil?.code}` : r.error);
-                  if (r.ok) setAfter("");
+                  if (r.ok) {
+                    setAfter("");
+                    setPlates("");
+                  }
                   router.refresh();
                 })
               }

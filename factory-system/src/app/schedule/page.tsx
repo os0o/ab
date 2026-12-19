@@ -15,7 +15,7 @@ export default async function SchedulePage() {
   const machines = await prisma.machine.findMany({ orderBy: { id: "asc" } });
   const wos = await prisma.workOrder.findMany({
     where: { status: { not: "DONE" }, order: { status: { in: ["APPROVED", "IN_PRODUCTION"] } } },
-    include: { order: { include: { customer: true } } },
+    include: { order: { include: { customer: true } }, line: true },
   });
   const now = new Date();
   // ترتيب: الجاري أولاً ثم الأولوية ثم تاريخ التسليم
@@ -39,7 +39,7 @@ export default async function SchedulePage() {
     const slots = scheduleMachine(
       list.map((w) => ({
         id: w.id,
-        minutes: Math.max(1, w.plannedQty - w.producedQty) * m.minutesPerUnit,
+        minutes: Math.max(1, w.plannedQty - w.producedQty) * ((w.line?.data as { minutesPerPart?: number } | null)?.minutesPerPart ?? m.minutesPerUnit),
         notBefore: w.sequence > 1 ? slitEnd.get(w.orderId) : undefined,
       })),
       now,

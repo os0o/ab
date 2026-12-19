@@ -8,3 +8,4 @@ export * from "./oee";
 export * from "./schedule";
 export * from "./quote";
 export * from "./hangar";
+export * from "./laser";

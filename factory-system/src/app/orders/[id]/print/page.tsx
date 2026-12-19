@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import ProfileSvg from "@/components/ProfileSvg";
+import LaserPartSvg from "@/components/LaserPartSvg";
 import PrintButton from "@/components/PrintButton";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fmt, PRIORITY_LABELS } from "@/lib/labels";
-import type { ColoredSide, Segment, SlitPattern } from "@/lib/calc";
+import type { ColoredSide, Segment, SlitPattern, LaserPart } from "@/lib/calc";
 
 // ورقة شغل لكل ماكينة: الرسم بالأبعاد، الطول، العدد
 export default async function PrintPage({ params }: { params: Promise<{ id: string }> }) {
@@ -107,6 +108,7 @@ function LinesGrid({ lines }: { lines: { line: L; qty: number }[] }) {
         return (
           <div key={l.id} className="card">
             {Array.isArray(d.segments) && <ProfileSvg segments={d.segments as Segment[]} coloredSide={d.coloredSide as ColoredSide | undefined} height={200} />}
+            {d.laser ? <LaserPartSvg part={d.laser as LaserPart} lengthMm={l.lengthMm} height={200} /> : null}
             <div className="mt-2 text-sm">
               <div className="font-bold">
                 {l.position}. {l.title}
@@ -118,7 +120,7 @@ function LinesGrid({ lines }: { lines: { line: L; qty: number }[] }) {
                 الطول <b>{l.lengthMm}</b> مم · العدد <b>{qty}</b>
               </div>
               <div>
-                عرض الفرد {fmt(l.stripWidthMm)} مم {l.bends > 0 && `· ${l.bends} ثنيات`} · {fmt(l.weightKg, 1)} كجم
+                {d.laser ? `قص ${fmt(((d.cutLengthMm as number) * qty) / 1000)} م · ${(d.pierces as number) * qty} ثقب` : `عرض الفرد ${fmt(l.stripWidthMm)} مم`} {l.bends > 0 && `· ${l.bends} ثنيات`} · {fmt(l.weightKg, 1)} كجم
               </div>
               {d.coloredSide ? <div className="text-xs text-blue-700">الخط الأزرق المتقطع = الوجه الملون</div> : null}
             </div>

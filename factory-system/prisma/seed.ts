@@ -11,6 +11,7 @@ async function main() {
     { code: "BRK-6", name: "الطعاجة 6 متر", kind: "BRAKE_6M" as const, maxLengthMm: 6000, maxThickMm: 3, minutesPerUnit: 2.5 },
     { code: "CZ-1", name: "ماكينة المسحوب سي وزد", kind: "PURLIN_CZ" as const, maxThickMm: 3, minutesPerUnit: 1 },
     { code: "CRG-1", name: "ماكينة الزنك المضلع", kind: "CORRUGATED" as const, maxThickMm: 0.8, minutesPerUnit: 0.8 },
+    { code: "LSR-1", name: "ماكينة الليزر", kind: "LASER" as const, maxLengthMm: 6000, maxThickMm: 25, minutesPerUnit: 1 },
   ];
   for (const m of machines) await prisma.machine.upsert({ where: { code: m.code }, create: m, update: {} });
 
@@ -18,6 +19,7 @@ async function main() {
     { name: "مجلفن", densityKgM3: 7850, pricePerKg: 4.5 },
     { name: "ملون (مدهون)", densityKgM3: 7850, pricePerKg: 5.5 },
     { name: "ألمنيوم", densityKgM3: 2700, pricePerKg: 14 },
+    { name: "حديد أسود (ألواح)", densityKgM3: 7850, pricePerKg: 3.2 },
   ])
     await prisma.material.upsert({ where: { name: m.name }, create: m, update: {} });
 
@@ -34,11 +36,13 @@ async function main() {
     coilWidths: "1000,1220,1250",
     edgeTrimMm: "10",
     minStockKg: "500",
-    colors: "مجلفن سادة,أبيض,رمادي,أزرق,أحمر,أخضر,بيج",
-    thicknesses: "0.4,0.5,0.6,0.7,0.8,1,1.2,1.5,2,2.5,3",
+    colors: "مجلفن سادة,أبيض,رمادي,أزرق,أحمر,أخضر,بيج,أسود",
+    thicknesses: "0.4,0.5,0.6,0.7,0.8,1,1.2,1.5,2,2.5,3,6,8,10,12,16,20",
     bendPerMeter: "1",
     purlinPerMeter: "2",
     corrugatedPerM2: "3",
+    laserPerMeter: "1.5",
+    laserPerPierce: "0.25",
     slittingPerKg: "0.1",
     vatPct: "15",
     shiftStart: "7",
@@ -65,7 +69,14 @@ async function main() {
     { code: "C-1004", materialId: painted.id, thicknessMm: 0.4, color: "أبيض", widthMm: 1220, weightKg: 3500 },
     { code: "C-1005", materialId: galv.id, thicknessMm: 1.5, color: "مجلفن سادة", widthMm: 1000, weightKg: 6000 },
   ];
-  for (const c of coils) {
+  const black = await prisma.material.findUniqueOrThrow({ where: { name: "حديد أسود (ألواح)" } });
+  const plate = (t: number, n: number) => Math.round(((1500 * 3000 * t * 7850) / 1e9) * n * 10) / 10;
+  const plates = [
+    { code: "P-2001", materialId: black.id, thicknessMm: 16, color: "أسود", widthMm: 1500, weightKg: plate(16, 10), form: "PLATE" as const, plateLengthMm: 3000 },
+    { code: "P-2002", materialId: black.id, thicknessMm: 6, color: "أسود", widthMm: 1500, weightKg: plate(6, 20), form: "PLATE" as const, plateLengthMm: 3000 },
+    { code: "P-2003", materialId: black.id, thicknessMm: 12, color: "أسود", widthMm: 1500, weightKg: plate(12, 10), form: "PLATE" as const, plateLengthMm: 3000 },
+  ];
+  for (const c of [...coils, ...plates]) {
     const exists = await prisma.coil.findUnique({ where: { code: c.code } });
     if (!exists)
       await prisma.coil.create({ data: { ...c, remainingKg: c.weightKg, movements: { create: { type: "RECEIPT", kg: c.weightKg, reference: "رصيد افتتاحي" } } } });
@@ -75,6 +86,7 @@ async function main() {
   const hash = await bcrypt.hash(pass, 10);
   const slitter = await prisma.machine.findUniqueOrThrow({ where: { code: "SLT-1" } });
   const brk3 = await prisma.machine.findUniqueOrThrow({ where: { code: "BRK-3" } });
+  const laser = await prisma.machine.findUniqueOrThrow({ where: { code: "LSR-1" } });
   const users = [
     { username: "admin", name: "مدير النظام", role: "ADMIN" as const },
     { username: "manager", name: "مدير الإنتاج", role: "PRODUCTION_MANAGER" as const },
@@ -82,6 +94,7 @@ async function main() {
     { username: "store", name: "أمين المخزن", role: "STOREKEEPER" as const },
     { username: "slitter", name: "مشغل التشريح", role: "OPERATOR" as const, machineId: slitter.id },
     { username: "brake3", name: "مشغل الطعاجة 3م", role: "OPERATOR" as const, machineId: brk3.id },
+    { username: "laser", name: "مشغل الليزر", role: "OPERATOR" as const, machineId: laser.id },
     { username: "tech", name: "فني الصيانة", role: "TECHNICIAN" as const },
     { username: "buyer", name: "موظف المشتريات", role: "PURCHASING" as const },
     { username: "qc", name: "مراقب الجودة", role: "QUALITY" as const },

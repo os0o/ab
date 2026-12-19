@@ -3,11 +3,12 @@ import { notFound } from "next/navigation";
 import Shell from "@/components/Shell";
 import ActionButton from "@/components/ActionButton";
 import ProfileSvg from "@/components/ProfileSvg";
+import LaserPartSvg from "@/components/LaserPartSvg";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { approveOrderAction, cancelOrderAction, deliverOrderAction } from "@/app/actions";
 import { fmt, LINE_TYPE_LABELS, ORDER_STATUS_COLORS, ORDER_STATUS_LABELS, PRIORITY_LABELS, WO_STATUS_LABELS } from "@/lib/labels";
-import { MACHINE_LABELS, type ColoredSide, type Segment, type SlitPattern } from "@/lib/calc";
+import { MACHINE_LABELS, type ColoredSide, type Segment, type SlitPattern, type LaserPart } from "@/lib/calc";
 import type { MaterialNeed } from "@/lib/orders";
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
@@ -161,6 +162,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <div>
                 {Array.isArray(d.segments) ? (
                   <ProfileSvg segments={d.segments as Segment[]} coloredSide={d.coloredSide as ColoredSide | undefined} height={180} />
+                ) : d.laser ? (
+                  <LaserPartSvg part={d.laser as LaserPart} lengthMm={l.lengthMm} height={180} />
                 ) : (
                   <div className="flex h-24 items-center justify-center rounded bg-slate-50 text-slate-400">{LINE_TYPE_LABELS[l.type]}</div>
                 )}
@@ -178,6 +181,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 <div>
                   عرض الفرد <b>{fmt(l.stripWidthMm)}</b> مم {l.bends > 0 && <>· الثنيات <b>{l.bends}</b></>} · الوزن <b>{fmt(l.weightKg, 2)}</b> كجم
                   {typeof d.coveredM2 === "number" && <> · المساحة المغطاة <b>{fmt(d.coveredM2 as number, 2)}</b> م²</>}
+                  {typeof d.cutLengthMm === "number" && (
+                    <>
+                      {" "}· قص <b>{fmt(((d.cutLengthMm as number) * l.quantity) / 1000)}</b> م · ثقب <b>{(d.pierces as number) * l.quantity}</b> · من اللوح <b>{fmt(d.grossKg as number, 1)}</b> كجم
+                    </>
+                  )}
                 </div>
                 <div>
                   القسم: <b>{MACHINE_LABELS[l.machineKind]}</b>

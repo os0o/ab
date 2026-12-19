@@ -78,10 +78,17 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       </section>
 
       <section className="card">
-        <h2 className="mb-2 font-bold">استلام لفة جديدة</h2>
+        <h2 className="mb-2 font-bold">استلام لفة أو ربطة ألواح</h2>
         <StateForm action={receiveCoilAction} submitLabel="استلام">
           <label className="field">
-            <span>رقم اللفة</span>
+            <span>النوع</span>
+            <select name="form" className="input" defaultValue="COIL">
+              <option value="COIL">لفة</option>
+              <option value="PLATE">ربطة ألواح (لليزر)</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>رقم اللفة / الربطة</span>
             <input name="code" className="input" dir="ltr" required />
           </label>
           <label className="field">
@@ -107,8 +114,16 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             <input name="widthMm" type="number" className="input" defaultValue={1220} required />
           </label>
           <label className="field">
-            <span>الوزن كجم</span>
-            <input name="weightKg" type="number" step="0.1" className="input" required />
+            <span>طول اللوح مم (للألواح فقط)</span>
+            <input name="plateLengthMm" type="number" className="input" placeholder="3000" />
+          </label>
+          <label className="field">
+            <span>عدد الألواح (للألواح فقط)</span>
+            <input name="plates" type="number" className="input" />
+          </label>
+          <label className="field">
+            <span>الوزن كجم (فارغ للألواح = يحسب من العدد)</span>
+            <input name="weightKg" type="number" step="0.1" className="input" />
           </label>
         </StateForm>
       </section>
@@ -147,7 +162,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                 <td>{c.material.name}</td>
                 <td>{c.thicknessMm}</td>
                 <td>{c.color}</td>
-                <td>{c.widthMm}</td>
+                <td>{c.form === "PLATE" ? <span>ألواح {c.widthMm}×{c.plateLengthMm}</span> : c.widthMm}</td>
                 <td>{fmt(c.weightKg)}</td>
                 <td>{fmt(c.remainingKg)}</td>
                 <td>{fmt(c.reservations.reduce((a, r) => a + r.kg, 0))}</td>

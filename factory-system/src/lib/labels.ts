@@ -36,6 +36,7 @@ export const LINE_TYPE_LABELS: Record<string, string> = {
   PURLIN: "مسحوب سي/زد",
   CORRUGATED: "زنك مضلع",
   SLITTING: "تشريح",
+  LASER: "ليزر",
 };
 
 export const PRIORITY_LABELS: Record<number, string> = { 1: "عاجل", 2: "عادي", 3: "منخفض" };

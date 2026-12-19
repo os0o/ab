@@ -198,6 +198,23 @@ export async function approveOrder(orderId: number, userId: number) {
     );
   }
 
+  // الليزر يقص من الألواح (أو لفة بنفس المادة والسماكة): الاستهلاك = المستطيل المحيط + مسافة القص
+  const laserKg = (l: (typeof order.lines)[number]) => (l.data as { grossKg?: number }).grossKg ?? l.weightKg;
+  const las = new Map<string, { kg: number; minW: number; l: (typeof order.lines)[number] }>();
+  for (const l of order.lines.filter((x) => x.type === "LASER")) {
+    const k = materialKey(l);
+    const e = las.get(k) ?? { kg: 0, minW: 0, l };
+    e.kg += laserKg(l);
+    e.minW = Math.max(e.minW, l.stripWidthMm);
+    las.set(k, e);
+  }
+  for (const [key, e] of las) {
+    reserve(
+      { key, materialName: e.l.materialName, thicknessMm: e.l.thicknessMm, color: e.l.color, requiredKg: Math.round(e.kg * 100) / 100, reservedKg: 0 },
+      (c) => c.material.name === e.l.materialName && c.thicknessMm === e.l.thicknessMm && c.color === e.l.color && c.widthMm >= e.minW,
+    );
+  }
+
   for (const l of order.lines) {
     if (l.type === "SLITTING") continue;
     const m = pickMachine(l.machineKind);
@@ -207,9 +224,9 @@ export async function approveOrder(orderId: number, userId: number) {
       lineId: l.id,
       machineId: m.id,
       sequence: needsSlitting(l.type) ? 2 : 1,
-      description: `${l.title}: ${l.quantity} × ${l.lengthMm} مم`,
+      description: l.type === "LASER" ? `${l.title}: ${l.quantity} قطعة` : `${l.title}: ${l.quantity} × ${l.lengthMm} مم`,
       plannedQty: l.quantity,
-      theoreticalKg: l.type === "CORRUGATED" ? l.weightKg : null,
+      theoreticalKg: l.type === "CORRUGATED" ? l.weightKg : l.type === "LASER" ? laserKg(l) : null,
     });
   }
   if (!slitter && slitWOs.length === 0 && groups.size > 0)

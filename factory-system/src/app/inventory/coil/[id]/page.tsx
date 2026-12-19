@@ -40,7 +40,7 @@ export default async function CoilPage({ params }: { params: Promise<{ id: strin
         <div>المادة: <b>{coil.material.name}</b></div>
         <div>السماكة: <b>{coil.thicknessMm} مم</b></div>
         <div>اللون: <b>{coil.color}</b></div>
-        <div>العرض: <b>{coil.widthMm} مم</b></div>
+        <div>{coil.form === "PLATE" ? <>الألواح: <b>{coil.widthMm} × {coil.plateLengthMm} مم</b></> : <>العرض: <b>{coil.widthMm} مم</b></>}</div>
         <div>الوزن عند الاستلام: <b>{fmt(coil.weightKg)} كجم</b></div>
         <div>المصروف: <b>{fmt(issued)} كجم</b></div>
         <div>تسويات الجرد: <b>{fmt(adjust)} كجم</b></div>

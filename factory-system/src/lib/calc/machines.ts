@@ -1,4 +1,4 @@
-export type MachineKindKey = "SLITTER" | "BRAKE_3M" | "BRAKE_6M" | "PURLIN_CZ" | "CORRUGATED";
+export type MachineKindKey = "SLITTER" | "BRAKE_3M" | "BRAKE_6M" | "PURLIN_CZ" | "CORRUGATED" | "LASER";
 
 export const MACHINE_LABELS: Record<MachineKindKey, string> = {
   SLITTER: "التشريح",
@@ -6,6 +6,7 @@ export const MACHINE_LABELS: Record<MachineKindKey, string> = {
   BRAKE_6M: "الطعاجة 6 متر",
   PURLIN_CZ: "المسحوب سي وزد",
   CORRUGATED: "الزنك المضلع",
+  LASER: "الليزر",
 };
 
 export type BrakeChoice = { ok: true; kind: MachineKindKey } | { ok: false; error: string };

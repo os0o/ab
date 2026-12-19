@@ -7,7 +7,8 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { setMachineStatusAction, startWorkOrderAction } from "@/app/actions";
 import { fmt, MACHINE_STATUS_COLORS, MACHINE_STATUS_LABELS, PRIORITY_LABELS } from "@/lib/labels";
-import type { ColoredSide, Segment, SlitPattern } from "@/lib/calc";
+import type { ColoredSide, LaserPart, Segment, SlitPattern } from "@/lib/calc";
+import LaserPartSvg from "@/components/LaserPartSvg";
 
 export default async function OperatorPage({ searchParams }: { searchParams: Promise<{ machine?: string }> }) {
   const user = await requireUser(["OPERATOR", "PRODUCTION_MANAGER"]);
@@ -30,7 +31,7 @@ export default async function OperatorPage({ searchParams }: { searchParams: Pro
   );
   // اللفات المناسبة لكل أمر شغل يستهلك لفات (التشريح والزنك)
   const coilOpts = new Map<number, CoilOption[]>();
-  if (machine && (machine.kind === "SLITTER" || machine.kind === "CORRUGATED")) {
+  if (machine && (machine.kind === "SLITTER" || machine.kind === "CORRUGATED" || machine.kind === "LASER")) {
     const coils = await prisma.coil.findMany({
       where: { status: { not: "CONSUMED" } },
       include: { material: true, reservations: { where: { released: false } } },
@@ -41,6 +42,9 @@ export default async function OperatorPage({ searchParams }: { searchParams: Pro
       if (machine.kind === "SLITTER") {
         const key = (w.data as { materialKey?: string } | null)?.materialKey ?? "";
         match = (c) => `${c.material.name}|${c.thicknessMm}|${c.color}` === key;
+      } else if (machine.kind === "LASER") {
+        const l = w.line!;
+        match = (c) => c.material.name === l.materialName && c.thicknessMm === l.thicknessMm && c.color === l.color && c.widthMm >= l.stripWidthMm;
       } else {
         const l = w.line!;
         match = (c) => c.material.name === l.materialName && c.thicknessMm === l.thicknessMm && c.color === l.color && c.widthMm === l.stripWidthMm;
@@ -49,7 +53,15 @@ export default async function OperatorPage({ searchParams }: { searchParams: Pro
         w.id,
         coils
           .filter(match)
-          .map((c) => ({ id: c.id, code: c.code, remainingKg: c.remainingKg, widthMm: c.widthMm, isRemnant: c.isRemnant, reservedHere: c.reservations.some((r) => r.orderId === w.orderId) }))
+          .map((c) => ({
+            id: c.id,
+            code: c.code,
+            remainingKg: c.remainingKg,
+            widthMm: c.widthMm,
+            isRemnant: c.isRemnant,
+            reservedHere: c.reservations.some((r) => r.orderId === w.orderId),
+            plateKg: c.form === "PLATE" && c.plateLengthMm ? Math.round(((c.widthMm * c.plateLengthMm * c.thicknessMm * c.material.densityKgM3) / 1e9) * 10) / 10 : undefined,
+          }))
           .sort((a, b) => Number(b.reservedHere) - Number(a.reservedHere)),
       );
     }
@@ -101,6 +113,16 @@ export default async function OperatorPage({ searchParams }: { searchParams: Pro
                 {w.order.dueDate && <span className="text-slate-500">تسليم {w.order.dueDate.toLocaleDateString("en-GB")}</span>}
               </div>
               {Array.isArray(d.segments) && <ProfileSvg segments={d.segments as Segment[]} coloredSide={d.coloredSide as ColoredSide | undefined} height={200} />}
+              {w.line?.type === "LASER" && d.laser ? (
+                <div className="grid grid-cols-[160px_1fr] items-center gap-3">
+                  <LaserPartSvg part={d.laser as LaserPart} lengthMm={w.line.lengthMm} height={150} />
+                  <div className="space-y-1 text-sm">
+                    <div>طول القص: <b>{fmt(((d.cutLengthMm as number) * w.plannedQty) / 1000)} م</b></div>
+                    <div>عدد الثقب: <b>{fmt((d.pierces as number) * w.plannedQty, 0)}</b></div>
+                    <div>الزمن المتوقع: <b>{fmt((d.minutesPerPart as number) * w.plannedQty, 0)} دقيقة</b></div>
+                  </div>
+                </div>
+              ) : null}
               {slit?.strips && (
                 <div className="text-sm">
                   <div>{slit.materialKey.replaceAll("|", " / ")} · لفة عرض {slit.coilWidthMm} مم</div>
@@ -113,7 +135,8 @@ export default async function OperatorPage({ searchParams }: { searchParams: Pro
               <div className="text-lg font-semibold">{w.description}</div>
               {w.line && (
                 <div className="text-sm text-slate-600">
-                  {w.line.materialName} · {w.line.thicknessMm} مم · {w.line.color} · عرض الفرد {fmt(w.line.stripWidthMm)} مم
+                  {w.line.materialName} · {w.line.thicknessMm} مم · {w.line.color}
+                  {w.line.type === "LASER" ? "" : ` · عرض الفرد ${fmt(w.line.stripWidthMm)} مم`}
                 </div>
               )}
               <div className="text-sm">

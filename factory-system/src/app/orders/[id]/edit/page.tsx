@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import Shell from "@/components/Shell";
-import OrderForm, { DraftLine } from "@/components/OrderForm";
+import OrderForm, { DEFAULT_LASER, DraftLine } from "@/components/OrderForm";
+import type { LaserPart } from "@/lib/calc";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { loadOrderFormProps } from "@/lib/formData";
@@ -30,6 +31,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
       profileCode: (d.profileCode as string) ?? "",
       stripWidthMm: l.stripWidthMm,
       cuts: [{ lengthMm: l.lengthMm, quantity: l.quantity }],
+      laser: (d.laser as LaserPart) ?? { ...DEFAULT_LASER },
     };
   });
   return (
