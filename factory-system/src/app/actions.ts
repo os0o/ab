@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import type { MachineStatus, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { createSession, destroySession, requireUser } from "@/lib/auth";
-import { approveOrder, cancelOrder, deliverOrder, logProduction, OrderInput, saveOrder, startWorkOrder } from "@/lib/orders";
+import { approveOrder, cancelOrder, deliverOrder, issueFromCoil, logProduction, OrderInput, saveOrder, startWorkOrder } from "@/lib/orders";
 import { audit } from "@/lib/settings";
 import { setMachineStatus } from "@/lib/machineStatus";
 import type { ColoredSide, Segment } from "@/lib/calc";
@@ -83,10 +83,25 @@ export async function logProductionAction(woId: number, good: number, scrap: num
   return r;
 }
 
+export async function issueCoilAction(woId: number, coilId: number, afterKg: number): Promise<{ ok: true; used: number } | { ok: false; error: string }> {
+  const user = await requireUser(["OPERATOR", "PRODUCTION_MANAGER", "STOREKEEPER"]);
+  const r = await issueFromCoil(woId, user.id, coilId, afterKg);
+  revalidatePath("/operator");
+  revalidatePath("/inventory");
+  return r;
+}
+
 export async function setMachineStatusAction(machineId: number, status: MachineStatus, reason?: string): Promise<ActionResult> {
   const user = await requireUser(["OPERATOR", "PRODUCTION_MANAGER", "TECHNICIAN"]);
   await prisma.$transaction(async (tx) => {
     await setMachineStatus(tx, machineId, status, reason);
+    if (status === "IDLE") {
+      // إعادة الماكينة للتشغيل تغلق طلبات الصيانة المفتوحة عليها
+      await tx.maintenanceRequest.updateMany({
+        where: { machineId, status: { not: "DONE" } },
+        data: { status: "DONE", closedAt: new Date(), actionTaken: "أُعيدت للتشغيل من شاشة المشغل" },
+      });
+    }
     if (status === "BREAKDOWN" || status === "MAINTENANCE") {
       const open = await tx.maintenanceRequest.count({ where: { machineId, status: { not: "DONE" } } });
       if (!open)
@@ -163,7 +178,7 @@ export async function adjustCoilAction(coilId: number, actualKg: number): Promis
 
 export async function saveSettingsAction(_: unknown, form: FormData): Promise<{ error?: string; ok?: boolean }> {
   const user = await requireUser([]);
-  const keys = ["kFactor", "radiusFactor", "hemFactor", "coilWidths", "edgeTrimMm", "minStockKg", "bendPerMeter", "purlinPerMeter", "corrugatedPerM2", "slittingPerKg", "vatPct", "shiftStart", "shiftEnd", "companyName"];
+  const keys = ["kFactor", "radiusFactor", "hemFactor", "coilWidths", "edgeTrimMm", "minStockKg", "bendPerMeter", "purlinPerMeter", "corrugatedPerM2", "slittingPerKg", "vatPct", "shiftStart", "shiftEnd", "companyName", "extraModules", "remnantKg"];
   for (const key of keys) {
     const value = String(form.get(key) ?? "").trim();
     if (!value) continue;

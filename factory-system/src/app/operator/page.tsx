@@ -2,7 +2,7 @@ import Link from "next/link";
 import Shell from "@/components/Shell";
 import ProfileSvg from "@/components/ProfileSvg";
 import ActionButton from "@/components/ActionButton";
-import ProductionForm from "./ProductionForm";
+import ProductionForm, { type CoilOption } from "./ProductionForm";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { setMachineStatusAction, startWorkOrderAction } from "@/app/actions";
@@ -28,6 +28,32 @@ export default async function OperatorPage({ searchParams }: { searchParams: Pro
       (a.order.dueDate?.getTime() ?? Infinity) - (b.order.dueDate?.getTime() ?? Infinity) ||
       a.id - b.id,
   );
+  // اللفات المناسبة لكل أمر شغل يستهلك لفات (التشريح والزنك)
+  const coilOpts = new Map<number, CoilOption[]>();
+  if (machine && (machine.kind === "SLITTER" || machine.kind === "CORRUGATED")) {
+    const coils = await prisma.coil.findMany({
+      where: { status: { not: "CONSUMED" } },
+      include: { material: true, reservations: { where: { released: false } } },
+      orderBy: [{ isRemnant: "desc" }, { remainingKg: "asc" }],
+    });
+    for (const w of wos.filter((x) => x.status === "IN_PROGRESS")) {
+      let match: (c: (typeof coils)[number]) => boolean;
+      if (machine.kind === "SLITTER") {
+        const key = (w.data as { materialKey?: string } | null)?.materialKey ?? "";
+        match = (c) => `${c.material.name}|${c.thicknessMm}|${c.color}` === key;
+      } else {
+        const l = w.line!;
+        match = (c) => c.material.name === l.materialName && c.thicknessMm === l.thicknessMm && c.color === l.color && c.widthMm === l.stripWidthMm;
+      }
+      coilOpts.set(
+        w.id,
+        coils
+          .filter(match)
+          .map((c) => ({ id: c.id, code: c.code, remainingKg: c.remainingKg, widthMm: c.widthMm, isRemnant: c.isRemnant, reservedHere: c.reservations.some((r) => r.orderId === w.orderId) }))
+          .sort((a, b) => Number(b.reservedHere) - Number(a.reservedHere)),
+      );
+    }
+  }
   const blocked = new Set<number>();
   for (const w of wos.filter((x) => x.sequence > 1)) {
     const n = await prisma.workOrder.count({ where: { orderId: w.orderId, sequence: { lt: w.sequence }, status: { not: "DONE" } } });
@@ -50,18 +76,14 @@ export default async function OperatorPage({ searchParams }: { searchParams: Pro
           <span className={`badge text-white ${MACHINE_STATUS_COLORS[machine.status]}`}>{MACHINE_STATUS_LABELS[machine.status]}</span>
           <span className="text-sm text-slate-500">{wos.length} أمر شغل في الطابور</span>
           <div className="ms-auto flex gap-2">
-            {machine.status !== "BREAKDOWN" && (
-              <Link href="/maintenance" className="btn-danger">
-                بلاغ عطل
-              </Link>
-            )}
-            {machine.status !== "MAINTENANCE" && (
-              <ActionButton action={setMachineStatusAction.bind(null, machine.id, "MAINTENANCE")} label="صيانة" className="btn-secondary" />
+            {machine.status !== "BREAKDOWN" && machine.status !== "MAINTENANCE" && (
+              <>
+                <ActionButton action={setMachineStatusAction.bind(null, machine.id, "BREAKDOWN", undefined)} label="بلاغ عطل" className="btn-danger" confirmLabel="تأكيد: الماكينة متعطلة" />
+                <ActionButton action={setMachineStatusAction.bind(null, machine.id, "MAINTENANCE", undefined)} label="إيقاف للصيانة" className="btn-secondary" confirmLabel="تأكيد الإيقاف" />
+              </>
             )}
             {(machine.status === "BREAKDOWN" || machine.status === "MAINTENANCE") && (
-              <Link href="/maintenance" className="btn-secondary">
-                طلب الصيانة المفتوح
-              </Link>
+              <ActionButton action={setMachineStatusAction.bind(null, machine.id, "IDLE", undefined)} label="الماكينة جاهزة للتشغيل" />
             )}
           </div>
         </section>
@@ -103,7 +125,7 @@ export default async function OperatorPage({ searchParams }: { searchParams: Pro
                 ) : (
                   <ActionButton action={startWorkOrderAction.bind(null, w.id)} label="ابدأ التشغيل" />
                 ))}
-              {w.status === "IN_PROGRESS" && <ProductionForm woId={w.id} remaining={Math.max(0, w.plannedQty - w.producedQty)} reasons={reasons} />}
+              {w.status === "IN_PROGRESS" && <ProductionForm unit={machine?.kind === "SLITTER" ? "متر" : "قطعة"} woId={w.id} remaining={Math.max(0, w.plannedQty - w.producedQty)} reasons={reasons} coils={coilOpts.get(w.id)} theoreticalKg={w.theoreticalKg} actualKg={w.actualKg} />}
             </div>
           );
         })}

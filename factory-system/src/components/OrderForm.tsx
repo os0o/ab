@@ -8,6 +8,8 @@ import { computeLine, LineInput } from "@/lib/lines";
 import { fmt, LINE_TYPE_LABELS } from "@/lib/labels";
 import ProfileEditor, { Template } from "./ProfileEditor";
 import ProfileSvg from "./ProfileSvg";
+import HangarWizard from "./HangarWizard";
+import type { GeneratedLine } from "@/lib/calc";
 import { saveOrderAction, saveTemplateAction } from "@/app/actions";
 
 type CutRow = { lengthMm: number; quantity: number };
@@ -105,6 +107,7 @@ export default function OrderForm(props: Props) {
   const [openKey, setOpenKey] = useState<string | null>(props.initialLines?.[0]?.key ?? null);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const [wizard, setWizard] = useState(!props.orderId && !props.initialLines?.length);
 
   const ctx = useMemo(() => {
     const dens = new Map(props.materials.map((m) => [m.name, m.densityKgM3]));
@@ -131,6 +134,38 @@ export default function OrderForm(props: Props) {
     const l = blankLine(type, lines[lines.length - 1], defaults);
     setLines((ls) => [...ls, l]);
     setOpenKey(l.key);
+  };
+
+  const addGenerated = (gen: GeneratedLine[], label: string) => {
+    const out: DraftLine[] = gen.map((g) => {
+      const b = blankLine(g.type, undefined, defaults);
+      if (g.type === "PURLIN")
+        return {
+          ...b,
+          title: `${g.title} - ${g.section.web}×${g.section.flange}×${g.section.lip}`,
+          materialName: g.section.materialName,
+          thicknessMm: g.section.thicknessMm,
+          color: g.section.color,
+          purlin: { shape: g.section.shape, web: g.section.web, flange: g.section.flange, lip: g.section.lip },
+          cuts: g.cuts,
+        };
+      if (g.type === "CORRUGATED")
+        return { ...b, title: g.title, materialName: g.sheet.materialName, thicknessMm: g.sheet.thicknessMm, color: g.sheet.color, profileCode: g.sheet.profileCode, cuts: g.cuts };
+      return {
+        ...b,
+        title: g.title,
+        materialName: g.flashing.materialName,
+        thicknessMm: g.flashing.thicknessMm,
+        color: g.flashing.color,
+        segments: g.segments,
+        lengthMm: g.lengthMm,
+        quantity: g.quantity,
+      };
+    });
+    setLines((ls) => [...ls, ...out]);
+    setOpenKey(null);
+    setWizard(false);
+    setHeader((hd) => ({ ...hd, notes: hd.notes || label }));
   };
 
   const save = () => {
@@ -180,6 +215,14 @@ export default function OrderForm(props: Props) {
           <input className="input" value={header.notes} onChange={(e) => setHeader({ ...header, notes: e.target.value })} />
         </label>
       </section>
+
+      {wizard ? (
+        <HangarWizard materials={props.materials} colors={props.colors} profiles={props.profiles} onAdd={addGenerated} onClose={() => setWizard(false)} />
+      ) : (
+        <button type="button" className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-500/40 bg-brand-50/50 py-4 font-semibold text-brand-700 transition hover:bg-brand-50" onClick={() => setWizard(true)}>
+          🏗️ مولّد أوردر الهنجر: احسب كل المدادات والزنك والفلاشنج من مقاسات الهنجر
+        </button>
+      )}
 
       {lines.map((l, idx) => {
         const rs = results[idx] ?? [];
@@ -363,7 +406,8 @@ export default function OrderForm(props: Props) {
         </button>
       </section>
 
-      <section className="card sticky bottom-2 z-10 flex flex-wrap items-center gap-4 border-slate-400 shadow-lg">
+      {lines.length > 0 && (
+      <section className="card sticky bottom-3 z-10 flex flex-wrap items-center gap-4 border-brand-100 shadow-xl shadow-slate-900/10">
         <div>
           إجمالي الوزن: <b>{fmt(totals.kg, 2)} كجم</b>
         </div>
@@ -377,6 +421,7 @@ export default function OrderForm(props: Props) {
           {pending ? "جاري الحفظ…" : "حفظ الأوردر"}
         </button>
       </section>
+      )}
     </div>
   );
 }

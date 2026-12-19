@@ -286,6 +286,10 @@ model WorkOrder {
   /// for slitting: { pattern: number[], runLengthM, coilWidthMm, materialKey }
   data        Json?
   plannedQty  Int
+  /// الاستهلاك النظري من اللفات (للتشريح والزنك) والاستهلاك الفعلي من الميزان
+  theoreticalKg Float?
+  actualKg    Float           @default(0)
+  movements   StockMovement[]
   producedQty Int             @default(0)
   scrapQty    Int             @default(0)
   status      WorkOrderStatus @default(PENDING)
@@ -319,6 +323,8 @@ model Coil {
   weightKg    Float
   remainingKg Float
   status      CoilStatus @default(AVAILABLE)
+  /// بواقي: لفة صغيرة متبقية تُستخدم في الأعمال الصغيرة
+  isRemnant   Boolean    @default(false)
   receivedAt  DateTime   @default(now())
   reservations CoilReservation[]
   movements   StockMovement[]
@@ -340,6 +346,8 @@ model StockMovement {
   coil      Coil         @relation(fields: [coilId], references: [id])
   type      MovementType
   kg        Float
+  workOrderId Int?
+  workOrder WorkOrder?   @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
   reference String?
   createdAt DateTime     @default(now())
 }

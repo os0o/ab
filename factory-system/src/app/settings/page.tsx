@@ -14,7 +14,7 @@ export default async function SettingsPage() {
     getPriceList(),
     getCalendar(),
     prisma.material.findMany({ orderBy: { id: "asc" } }),
-    prisma.setting.findMany({ where: { key: { in: ["minStockKg", "companyName"] } } }),
+    prisma.setting.findMany({ where: { key: { in: ["minStockKg", "companyName", "extraModules", "remnantKg"] } } }),
   ]);
   const ms = Object.fromEntries(misc.map((m) => [m.key, m.value]));
   const [bend, widths, trim, users, machines, profiles] = await Promise.all([
@@ -28,6 +28,23 @@ export default async function SettingsPage() {
   return (
     <Shell user={user}>
       <h1 className="h1">الإعدادات</h1>
+
+      <section className="card">
+        <h2 className="mb-2 font-bold">الواجهة</h2>
+        <StateForm action={saveSettingsAction} submitLabel="حفظ" resetOnSuccess={false}>
+          <label className="field md:col-span-2">
+            <span>الوحدات الإضافية في القائمة (المكائن، الجدولة، الصيانة، الجودة، المشتريات)</span>
+            <select name="extraModules" className="input" defaultValue={ms.extraModules ?? "0"}>
+              <option value="0">مخفية: القائمة مركزة على الأوردرات والمخزون والتقارير</option>
+              <option value="1">ظاهرة</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>اللفة تعتبر بواقي إذا قل وزنها عن (كجم)</span>
+            <input name="remnantKg" type="number" className="input" defaultValue={ms.remnantKg ?? 150} />
+          </label>
+        </StateForm>
+      </section>
 
       <section className="card">
         <h2 className="mb-1 font-bold">حساب الثني والتشريح</h2>

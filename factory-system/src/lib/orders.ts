@@ -167,7 +167,8 @@ export async function approveOrder(orderId: number, userId: number) {
       return { ok: false as const, error: `عرض الشريحة ${plan.unplaceable.join("، ")} مم أكبر من عرض اللفات المتاحة` };
     let kg = 0;
     plan.patterns.forEach((p, i) => {
-      kg += weightKg(p.coilWidthMm, p.runLengthM * 1000, thicknessMm, 1, dens.get(materialName) ?? 7850);
+      const pkg = weightKg(p.coilWidthMm, p.runLengthM * 1000, thicknessMm, 1, dens.get(materialName) ?? 7850);
+      kg += pkg;
       if (slitter)
         slitWOs.push({
           orderId,
@@ -176,6 +177,7 @@ export async function approveOrder(orderId: number, userId: number) {
           description: `تشريح ${materialName} ${thicknessMm} مم ${color}: لفة ${p.coilWidthMm} ← ${p.strips.join(" + ")} مم (هالك ${p.wasteMm} مم)`,
           data: { ...p, materialKey: key, patternNo: i + 1 } as Prisma.InputJsonValue,
           plannedQty: Math.max(1, Math.round(p.runLengthM)),
+          theoreticalKg: pkg,
         });
     });
     reserve({ key, materialName, thicknessMm, color, requiredKg: Math.round(kg * 100) / 100, reservedKg: 0 }, sameKey);
@@ -207,6 +209,7 @@ export async function approveOrder(orderId: number, userId: number) {
       sequence: needsSlitting(l.type) ? 2 : 1,
       description: `${l.title}: ${l.quantity} × ${l.lengthMm} مم`,
       plannedQty: l.quantity,
+      theoreticalKg: l.type === "CORRUGATED" ? l.weightKg : null,
     });
   }
   if (!slitter && slitWOs.length === 0 && groups.size > 0)
@@ -240,7 +243,7 @@ async function releaseReservations(tx: Prisma.TransactionClient, orderId: number
   }
 }
 
-async function refreshCoilStatus(tx: Prisma.TransactionClient, coilId: number) {
+export async function refreshCoilStatus(tx: Prisma.TransactionClient, coilId: number) {
   const c = await tx.coil.findUnique({ where: { id: coilId }, include: { reservations: { where: { released: false } } } });
   if (!c) return;
   const status = c.remainingKg <= 1 ? "CONSUMED" : c.reservations.length ? "RESERVED" : "AVAILABLE";
@@ -309,12 +312,17 @@ export async function logProduction(woId: number, userId: number, goodQty: numbe
       if (!busy && mc?.status === "RUNNING") await setMachineStatus(tx, wo.machineId, "IDLE");
       const open = await tx.workOrder.count({ where: { orderId: wo.orderId, status: { not: "DONE" } } });
       if (open === 0) {
-        // صرف المواد المحجوزة من المخزن عند اكتمال الأوردر
+        // إذا سجّل المشغلون الصرف الفعلي من الميزان نفك باقي الحجز، وإلا نصرف الكمية المحجوزة (النظرية)
+        const weighed = await tx.stockMovement.count({ where: { type: "ISSUE", workOrder: { orderId: wo.orderId } } });
         const res = await tx.coilReservation.findMany({ where: { orderId: wo.orderId, released: false } });
         for (const r of res) {
           await tx.coilReservation.update({ where: { id: r.id }, data: { released: true } });
-          await tx.coil.update({ where: { id: r.coilId }, data: { remainingKg: { decrement: r.kg } } });
-          await tx.stockMovement.create({ data: { coilId: r.coilId, type: "ISSUE", kg: r.kg, reference: wo.order.number } });
+          if (weighed) {
+            await tx.stockMovement.create({ data: { coilId: r.coilId, type: "RELEASE", kg: r.kg, reference: wo.order.number } });
+          } else {
+            await tx.coil.update({ where: { id: r.coilId }, data: { remainingKg: { decrement: r.kg } } });
+            await tx.stockMovement.create({ data: { coilId: r.coilId, type: "ISSUE", kg: r.kg, reference: `${wo.order.number} (نظري)` } });
+          }
           await refreshCoilStatus(tx, r.coilId);
         }
         await tx.order.update({ where: { id: wo.orderId }, data: { status: "COMPLETED" } });
@@ -325,3 +333,33 @@ export async function logProduction(woId: number, userId: number, goodQty: numbe
   return { ok: true as const };
 }
 
+
+/** صرف فعلي من لفة بوزن الميزان بعد التشغيل */
+export async function issueFromCoil(woId: number, userId: number, coilId: number, afterKg: number) {
+  const wo = await prisma.workOrder.findUnique({ where: { id: woId }, include: { order: true } });
+  const coil = await prisma.coil.findUnique({ where: { id: coilId } });
+  if (!wo || !coil) return { ok: false as const, error: "بيانات غير صحيحة" };
+  if (!Number.isFinite(afterKg)) return { ok: false as const, error: "اكتب وزن اللفة بعد التشغيل" };
+  if (afterKg < 0) return { ok: false as const, error: "الوزن لا يكون سالباً: إذا انتهت اللفة اكتب 0 ثم اختر لفة أخرى" };
+  const used = Math.round((coil.remainingKg - afterKg) * 100) / 100;
+  if (used <= 0) return { ok: false as const, error: `الوزن بعد التشغيل يجب أن يكون أقل من الرصيد الحالي ${coil.remainingKg} كجم` };
+  const remnantRow = await prisma.setting.findUnique({ where: { key: "remnantKg" } });
+  const remnantKg = Number(remnantRow?.value) || 150;
+  await prisma.$transaction(async (tx) => {
+    await tx.coil.update({ where: { id: coilId }, data: { remainingKg: afterKg, isRemnant: afterKg > 1 && afterKg < remnantKg } });
+    await tx.stockMovement.create({ data: { coilId, type: "ISSUE", kg: used, workOrderId: woId, reference: wo.order.number } });
+    await tx.workOrder.update({ where: { id: woId }, data: { actualKg: { increment: used } } });
+    // تخفيض حجز هذا الأوردر على نفس اللفة بقدر المصروف
+    let left = used;
+    for (const r of await tx.coilReservation.findMany({ where: { orderId: wo.orderId, coilId, released: false } })) {
+      if (left <= 0) break;
+      const take = Math.min(r.kg, left);
+      left -= take;
+      if (r.kg - take <= 0.01) await tx.coilReservation.update({ where: { id: r.id }, data: { released: true } });
+      else await tx.coilReservation.update({ where: { id: r.id }, data: { kg: r.kg - take } });
+    }
+    await refreshCoilStatus(tx, coilId);
+  });
+  await audit(userId, "issue", "coil", coilId, `wo=${woId} kg=${used}`);
+  return { ok: true as const, used };
+}

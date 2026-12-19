@@ -138,7 +138,12 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           <tbody>
             {coils.map((c) => (
               <tr key={c.id}>
-                <td className="font-mono">{c.code}</td>
+                <td className="font-mono">
+                  <Link href={`/inventory/coil/${c.id}`} className="text-blue-700 underline">
+                    {c.code}
+                  </Link>
+                  {c.isRemnant && <span className="badge ms-1 bg-amber-100 text-amber-800">بواقي</span>}
+                </td>
                 <td>{c.material.name}</td>
                 <td>{c.thicknessMm}</td>
                 <td>{c.color}</td>
