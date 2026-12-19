@@ -5,9 +5,18 @@ import { requireUser, ROLE_LABELS } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getBendSettings, getEdgeTrim, getStandardCoilWidths } from "@/lib/settings";
 import { createUserAction, saveCorrugatedProfileAction, saveSettingsAction, toggleUserAction } from "@/app/actions";
+import { saveMachineRatesAction, saveMaterialPricesAction } from "@/app/actions2";
+import { getCalendar, getPriceList } from "@/lib/pricing";
 
 export default async function SettingsPage() {
   const user = await requireUser([]);
+  const [prices, cal, materials, misc] = await Promise.all([
+    getPriceList(),
+    getCalendar(),
+    prisma.material.findMany({ orderBy: { id: "asc" } }),
+    prisma.setting.findMany({ where: { key: { in: ["minStockKg", "companyName"] } } }),
+  ]);
+  const ms = Object.fromEntries(misc.map((m) => [m.key, m.value]));
   const [bend, widths, trim, users, machines, profiles] = await Promise.all([
     getBendSettings(),
     getStandardCoilWidths(),
@@ -46,6 +55,73 @@ export default async function SettingsPage() {
             <span>عروض اللفات القياسية (مفصولة بفاصلة)</span>
             <input name="coilWidths" className="input" dir="ltr" defaultValue={widths.join(",")} />
           </label>
+        </StateForm>
+      </section>
+
+      <section className="card">
+        <h2 className="mb-2 font-bold">الأسعار وعرض السعر</h2>
+        <StateForm action={saveMaterialPricesAction} submitLabel="حفظ أسعار المواد" resetOnSuccess={false}>
+          {materials.map((m) => (
+            <label key={m.id} className="field">
+              <span>سعر الكيلو: {m.name}</span>
+              <input name={`price_${m.id}`} type="number" step="0.01" min={0} className="input" defaultValue={m.pricePerKg} />
+            </label>
+          ))}
+        </StateForm>
+        <div className="my-4 border-t border-slate-200" />
+        <StateForm action={saveSettingsAction} submitLabel="حفظ أجور التشغيل" resetOnSuccess={false}>
+          <label className="field">
+            <span>الثنية لكل متر طولي</span>
+            <input name="bendPerMeter" type="number" step="0.01" className="input" defaultValue={prices.bendPerMeter} />
+          </label>
+          <label className="field">
+            <span>تشكيل المسحوب لكل متر</span>
+            <input name="purlinPerMeter" type="number" step="0.01" className="input" defaultValue={prices.purlinPerMeter} />
+          </label>
+          <label className="field">
+            <span>تشكيل الزنك لكل م² مغطى</span>
+            <input name="corrugatedPerM2" type="number" step="0.01" className="input" defaultValue={prices.corrugatedPerM2} />
+          </label>
+          <label className="field">
+            <span>التشريح لكل كيلو</span>
+            <input name="slittingPerKg" type="number" step="0.01" className="input" defaultValue={prices.slittingPerKg} />
+          </label>
+          <label className="field">
+            <span>الضريبة %</span>
+            <input name="vatPct" type="number" step="0.1" className="input" defaultValue={prices.vatPct} />
+          </label>
+          <label className="field md:col-span-3">
+            <span>اسم المصنع (يظهر في عرض السعر)</span>
+            <input name="companyName" className="input" defaultValue={ms.companyName ?? ""} />
+          </label>
+        </StateForm>
+      </section>
+
+      <section className="card">
+        <h2 className="mb-1 font-bold">الدوام والجدولة والمخزون</h2>
+        <p className="mb-3 text-xs text-slate-500">زمن الوحدة يُستخدم في الجدولة ومؤشر OEE: دقائق لكل قطعة، وللتشريح دقائق لكل متر تشغيل.</p>
+        <StateForm action={saveSettingsAction} submitLabel="حفظ" resetOnSuccess={false}>
+          <label className="field">
+            <span>بداية الدوام (ساعة)</span>
+            <input name="shiftStart" type="number" min={0} max={23} className="input" defaultValue={cal.startHour} />
+          </label>
+          <label className="field">
+            <span>نهاية الدوام (ساعة)</span>
+            <input name="shiftEnd" type="number" min={1} max={24} className="input" defaultValue={cal.endHour} />
+          </label>
+          <label className="field">
+            <span>حد إعادة الطلب للصنف كجم</span>
+            <input name="minStockKg" type="number" className="input" defaultValue={ms.minStockKg ?? 500} />
+          </label>
+        </StateForm>
+        <div className="my-4 border-t border-slate-200" />
+        <StateForm action={saveMachineRatesAction} submitLabel="حفظ أزمنة المكائن" resetOnSuccess={false}>
+          {machines.map((m) => (
+            <label key={m.id} className="field">
+              <span>{m.name}: دقيقة/{m.kind === "SLITTER" ? "متر" : "قطعة"}</span>
+              <input name={`rate_${m.id}`} type="number" step="0.01" min={0.01} className="input" defaultValue={m.minutesPerUnit} />
+            </label>
+          ))}
         </StateForm>
       </section>
 

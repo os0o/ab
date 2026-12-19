@@ -26,6 +26,12 @@ export default async function Dashboard() {
     prisma.coil.findMany({ where: { status: { not: "CONSUMED" } }, include: { material: true, reservations: { where: { released: false } } } }),
     prisma.setting.findUnique({ where: { key: "minStockKg" } }),
   ]);
+  const [duePlans, openMaint, parts] = await Promise.all([
+    prisma.maintenancePlan.findMany({ where: { active: true, nextDue: { lte: new Date(Date.now() + 3 * 86400000) } }, include: { machine: true } }),
+    prisma.maintenanceRequest.findMany({ where: { status: { not: "DONE" } }, include: { machine: true } }),
+    prisma.sparePart.findMany(),
+  ]);
+  const lowParts = parts.filter((p) => p.qty <= p.minQty);
   const count = (s: string) => statusCounts.find((c) => c.status === s)?._count ?? 0;
   const late = active.filter((o) => o.dueDate && o.dueDate < now);
   const shortages = active.flatMap((o) =>
@@ -95,6 +101,34 @@ export default async function Dashboard() {
             {lowList.map(([k, kg]) => (
               <li key={k}>
                 {k}: المتاح {fmt(kg)} كجم (تحت حد الطلب {minKg})
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {(duePlans.length > 0 || openMaint.length > 0 || lowParts.length > 0) && (
+        <section className="card border-amber-200 bg-amber-50">
+          <h2 className="mb-2 font-bold text-amber-900">
+            تنبيهات الصيانة{" "}
+            <Link href="/maintenance" className="text-sm font-normal underline">
+              فتح الصيانة
+            </Link>
+          </h2>
+          <ul className="list-disc space-y-1 ps-5 text-sm">
+            {openMaint.map((m) => (
+              <li key={`r${m.id}`}>
+                {m.kind === "BREAKDOWN" ? "عطل مفتوح" : "صيانة مفتوحة"}: {m.machine.name} · {m.description}
+              </li>
+            ))}
+            {duePlans.map((p) => (
+              <li key={`p${p.id}`}>
+                صيانة وقائية {p.nextDue < now ? "متأخرة" : "مستحقة قريباً"}: {p.machine.name} · {p.title} ({p.nextDue.toLocaleDateString("en-GB")})
+              </li>
+            ))}
+            {lowParts.map((p) => (
+              <li key={`s${p.id}`}>
+                قطعة غيار تحت الحد الأدنى: {p.name} ({p.qty} {p.unit})
               </li>
             ))}
           </ul>

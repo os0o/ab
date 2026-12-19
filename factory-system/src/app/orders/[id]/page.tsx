@@ -46,6 +46,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {isMgr && order.status === "DRAFT" && (
             <ActionButton action={approveOrderAction.bind(null, id)} label="اعتماد وإرسال للإنتاج" />
           )}
+          {(isMgr || user.role === "SALES") && (
+            <Link href={`/orders/${id}/quote`} className="btn-secondary" target="_blank">
+              عرض سعر
+            </Link>
+          )}
           <Link href={`/orders/${id}/print`} className="btn-secondary" target="_blank">
             طباعة أوراق الشغل
           </Link>

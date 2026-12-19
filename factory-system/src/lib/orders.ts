@@ -4,6 +4,7 @@ import { prisma } from "./db";
 import { computeLine, ComputedLine, LineInput, materialKey, needsSlitting } from "./lines";
 import { planSlitting, weightKg } from "./calc";
 import { getBendSettings, getEdgeTrim, getStandardCoilWidths, audit } from "./settings";
+import { setMachineStatus } from "./machineStatus";
 
 export type OrderInput = {
   customerName: string;
@@ -275,22 +276,25 @@ export async function startWorkOrder(woId: number, userId: number) {
     const pendingSlit = await prisma.workOrder.count({ where: { orderId: wo.orderId, sequence: { lt: wo.sequence }, status: { not: "DONE" } } });
     if (pendingSlit > 0) return { ok: false as const, error: "يجب إنهاء التشريح لهذا الأوردر أولاً" };
   }
-  await prisma.$transaction([
-    prisma.workOrder.update({ where: { id: woId }, data: { status: "IN_PROGRESS", startedAt: new Date() } }),
-    prisma.machine.update({ where: { id: wo.machineId }, data: { status: "RUNNING" } }),
-    prisma.order.update({ where: { id: wo.orderId }, data: { status: "IN_PRODUCTION" } }),
-  ]);
+  const machine = await prisma.machine.findUnique({ where: { id: wo.machineId } });
+  if (machine && (machine.status === "BREAKDOWN" || machine.status === "MAINTENANCE"))
+    return { ok: false as const, error: "الماكينة متوقفة لعطل أو صيانة" };
+  await prisma.$transaction(async (tx) => {
+    await tx.workOrder.update({ where: { id: woId }, data: { status: "IN_PROGRESS", startedAt: new Date() } });
+    await setMachineStatus(tx, wo.machineId, "RUNNING");
+    await tx.order.update({ where: { id: wo.orderId }, data: { status: "IN_PRODUCTION" } });
+  });
   await audit(userId, "start", "work_order", woId);
   return { ok: true as const };
 }
 
-export async function logProduction(woId: number, userId: number, goodQty: number, scrapQty: number, finish: boolean, note?: string) {
+export async function logProduction(woId: number, userId: number, goodQty: number, scrapQty: number, finish: boolean, note?: string, scrapReasonId?: number | null) {
   const wo = await prisma.workOrder.findUnique({ where: { id: woId }, include: { order: true } });
   if (!wo || wo.status !== "IN_PROGRESS") return { ok: false as const, error: "ابدأ أمر الشغل أولاً" };
   const g = Math.max(0, Math.round(goodQty) || 0);
   const s = Math.max(0, Math.round(scrapQty) || 0);
   await prisma.$transaction(async (tx) => {
-    await tx.productionLog.create({ data: { workOrderId: woId, userId, goodQty: g, scrapQty: s, note: note || null } });
+    await tx.productionLog.create({ data: { workOrderId: woId, userId, goodQty: g, scrapQty: s, note: note || null, scrapReasonId: s > 0 && scrapReasonId ? scrapReasonId : null } });
     await tx.workOrder.update({
       where: { id: woId },
       data: {
@@ -301,7 +305,8 @@ export async function logProduction(woId: number, userId: number, goodQty: numbe
     });
     if (finish) {
       const busy = await tx.workOrder.count({ where: { machineId: wo.machineId, status: "IN_PROGRESS", id: { not: woId } } });
-      if (!busy) await tx.machine.update({ where: { id: wo.machineId }, data: { status: "IDLE" } });
+      const mc = await tx.machine.findUnique({ where: { id: wo.machineId } });
+      if (!busy && mc?.status === "RUNNING") await setMachineStatus(tx, wo.machineId, "IDLE");
       const open = await tx.workOrder.count({ where: { orderId: wo.orderId, status: { not: "DONE" } } });
       if (open === 0) {
         // صرف المواد المحجوزة من المخزن عند اكتمال الأوردر

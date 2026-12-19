@@ -1,3 +1,4 @@
+import Link from "next/link";
 import Shell from "@/components/Shell";
 import StateForm from "@/components/StateForm";
 import AdjustCoil from "@/components/AdjustCoil";
@@ -7,7 +8,7 @@ import { receiveCoilAction } from "@/app/actions";
 import { COIL_STATUS_LABELS, fmt, MOVEMENT_LABELS } from "@/lib/labels";
 
 export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ all?: string }> }) {
-  const user = await requireUser(["STOREKEEPER", "PRODUCTION_MANAGER"]);
+  const user = await requireUser(["STOREKEEPER", "PRODUCTION_MANAGER", "PURCHASING"]);
   const showAll = (await searchParams).all === "1";
   const [coils, materials, movements, minRow] = await Promise.all([
     prisma.coil.findMany({
@@ -32,7 +33,18 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   }
   return (
     <Shell user={user}>
-      <h1 className="h1">مخزن اللفات (الكويلات)</h1>
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="h1">مخزن اللفات (الكويلات)</h1>
+        <a href="/api/export/stock" className="btn-secondary ms-auto">
+          تصدير الأرصدة Excel
+        </a>
+        <a href="/api/export/movements?days=365" className="btn-secondary">
+          تصدير الحركات Excel
+        </a>
+        <Link href="/purchasing/new" className="btn-primary">
+          طلب شراء للنقص
+        </Link>
+      </div>
 
       <section className="card">
         <h2 className="mb-2 font-bold">الأرصدة</h2>

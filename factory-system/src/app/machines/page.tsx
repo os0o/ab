@@ -6,9 +6,14 @@ import { prisma } from "@/lib/db";
 import { setMachineStatusAction } from "@/app/actions";
 import { MACHINE_STATUS_COLORS, MACHINE_STATUS_LABELS } from "@/lib/labels";
 import { MACHINE_LABELS } from "@/lib/calc";
+import { machineOee } from "@/lib/oeeData";
+import { getCalendar } from "@/lib/pricing";
+import { fmt } from "@/lib/labels";
 
-export default async function MachinesPage() {
-  const user = await requireUser(["OPERATOR", "PRODUCTION_MANAGER"]);
+export default async function MachinesPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
+  const user = await requireUser(["OPERATOR", "PRODUCTION_MANAGER", "TECHNICIAN"]);
+  const days = Math.min(90, Math.max(1, Number((await searchParams).days) || 7));
+  const oeeRows = await machineOee(new Date(Date.now() - days * 86400000), new Date(), await getCalendar());
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const machines = await prisma.machine.findMany({
@@ -34,6 +39,51 @@ export default async function MachinesPage() {
   return (
     <Shell user={user}>
       <h1 className="h1">المكائن</h1>
+      <section className="card overflow-x-auto">
+        <div className="mb-2 flex flex-wrap items-center gap-3">
+          <h2 className="font-bold">مؤشر الفعالية الكلية OEE</h2>
+          <form className="flex items-center gap-2 text-sm">
+            آخر
+            <select name="days" defaultValue={days} className="input w-24">
+              {[1, 7, 30, 90].map((d) => (
+                <option key={d} value={d}>
+                  {d} يوم
+                </option>
+              ))}
+            </select>
+            <button className="btn-secondary">عرض</button>
+          </form>
+          <span className="text-xs text-slate-500">OEE = التوافر (وقت الدوام بدون أعطال وصيانة) × الأداء (الإنتاج الفعلي مقابل زمن الوحدة القياسي) × الجودة (السليم من الإجمالي)</span>
+        </div>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>الماكينة</th>
+              <th>التوقف (ساعة)</th>
+              <th>الإنتاج</th>
+              <th>التوافر</th>
+              <th>الأداء</th>
+              <th>الجودة</th>
+              <th>OEE</th>
+            </tr>
+          </thead>
+          <tbody>
+            {oeeRows.map((r) => (
+              <tr key={r.machine.id}>
+                <td>{r.machine.name}</td>
+                <td>{fmt(r.downtimeMin / 60, 1)}</td>
+                <td>
+                  {r.good} سليم / {r.scrap} تالف
+                </td>
+                <td>{r.availability}%</td>
+                <td>{r.performance}%</td>
+                <td>{r.good + r.scrap ? `${r.quality}%` : "—"}</td>
+                <td className={`font-bold ${r.oee >= 60 ? "text-green-700" : r.oee >= 40 ? "text-amber-600" : "text-red-600"}`}>{r.good + r.scrap ? `${r.oee}%` : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
       <div className="grid gap-3 md:grid-cols-3">
         {machines.map((m) => {
           const t = todayBy.get(m.id) ?? { good: 0, scrap: 0 };

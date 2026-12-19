@@ -8,9 +8,13 @@ const NAV = [
   { href: "/orders/new", label: "تنزيل أوردر", roles: ["PRODUCTION_MANAGER", "SALES"] },
   { href: "/orders", label: "الأوردرات", roles: ["PRODUCTION_MANAGER", "SALES", "STOREKEEPER"] },
   { href: "/operator", label: "شاشة المشغل", roles: ["PRODUCTION_MANAGER", "OPERATOR"] },
-  { href: "/machines", label: "المكائن", roles: ["PRODUCTION_MANAGER", "OPERATOR"] },
-  { href: "/inventory", label: "المخزن", roles: ["PRODUCTION_MANAGER", "STOREKEEPER"] },
+  { href: "/machines", label: "المكائن", roles: ["PRODUCTION_MANAGER", "OPERATOR", "TECHNICIAN"] },
+  { href: "/inventory", label: "المخزن", roles: ["PRODUCTION_MANAGER", "STOREKEEPER", "PURCHASING"] },
   { href: "/library", label: "مكتبة الأشكال", roles: ["PRODUCTION_MANAGER", "SALES"] },
+  { href: "/schedule", label: "الجدولة", roles: ["PRODUCTION_MANAGER"] },
+  { href: "/maintenance", label: "الصيانة", roles: ["PRODUCTION_MANAGER", "TECHNICIAN", "OPERATOR"] },
+  { href: "/quality", label: "الجودة", roles: ["PRODUCTION_MANAGER", "QUALITY"] },
+  { href: "/purchasing", label: "المشتريات", roles: ["PRODUCTION_MANAGER", "PURCHASING", "STOREKEEPER"] },
   { href: "/settings", label: "الإعدادات", roles: [] as string[] },
 ];
 
@@ -24,7 +28,7 @@ export default function Shell({ user, children }: { user: User; children: React.
             🏭 نظام المصنع
           </Link>
           {nav.map((n) => (
-            <Link key={n.href} href={n.href} className="rounded px-3 py-1.5 text-sm hover:bg-slate-700">
+            <Link key={n.href} href={n.href} className="rounded px-2.5 py-1.5 text-sm hover:bg-slate-700">
               {n.label}
             </Link>
           ))}

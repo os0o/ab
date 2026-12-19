@@ -18,6 +18,7 @@ services:
       DATABASE_URL: postgresql://factory:${DB_PASSWORD:-factory}@db:5432/factory
       AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
       SEED_PASSWORD: ${SEED_PASSWORD:-123456}
+      TZ: Asia/Riyadh
       # احذف السطر التالي عند تشغيل النظام خلف HTTPS
       INSECURE_COOKIES: "1"
 volumes:

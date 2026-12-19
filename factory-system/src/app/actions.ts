@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { createSession, destroySession, requireUser } from "@/lib/auth";
 import { approveOrder, cancelOrder, deliverOrder, logProduction, OrderInput, saveOrder, startWorkOrder } from "@/lib/orders";
 import { audit } from "@/lib/settings";
+import { setMachineStatus } from "@/lib/machineStatus";
 import type { ColoredSide, Segment } from "@/lib/calc";
 
 export type ActionResult = { ok: true; id?: number } | { ok: false; error: string };
@@ -74,16 +75,32 @@ export async function startWorkOrderAction(woId: number): Promise<ActionResult> 
   return r;
 }
 
-export async function logProductionAction(woId: number, good: number, scrap: number, finish: boolean, note?: string): Promise<ActionResult> {
+export async function logProductionAction(woId: number, good: number, scrap: number, finish: boolean, note?: string, scrapReasonId?: number | null): Promise<ActionResult> {
   const user = await requireUser(["OPERATOR", "PRODUCTION_MANAGER"]);
-  const r = await logProduction(woId, user.id, good, scrap, finish, note);
+  if (scrap > 0 && !scrapReasonId) return { ok: false, error: "اختر سبب التالف" };
+  const r = await logProduction(woId, user.id, good, scrap, finish, note, scrapReasonId);
   revalidatePath("/operator");
   return r;
 }
 
-export async function setMachineStatusAction(machineId: number, status: MachineStatus): Promise<ActionResult> {
-  const user = await requireUser(["OPERATOR", "PRODUCTION_MANAGER"]);
-  await prisma.machine.update({ where: { id: machineId }, data: { status } });
+export async function setMachineStatusAction(machineId: number, status: MachineStatus, reason?: string): Promise<ActionResult> {
+  const user = await requireUser(["OPERATOR", "PRODUCTION_MANAGER", "TECHNICIAN"]);
+  await prisma.$transaction(async (tx) => {
+    await setMachineStatus(tx, machineId, status, reason);
+    if (status === "BREAKDOWN" || status === "MAINTENANCE") {
+      const open = await tx.maintenanceRequest.count({ where: { machineId, status: { not: "DONE" } } });
+      if (!open)
+        await tx.maintenanceRequest.create({
+          data: {
+            machineId,
+            kind: status === "BREAKDOWN" ? "BREAKDOWN" : "PREVENTIVE",
+            description: reason?.trim() || (status === "BREAKDOWN" ? "بلاغ عطل من شاشة المكائن" : "صيانة من شاشة المكائن"),
+            reportedById: user.id,
+          },
+        });
+    }
+  });
+  revalidatePath("/maintenance");
   await audit(user.id, `status:${status}`, "machine", machineId);
   revalidatePath("/machines");
   revalidatePath("/operator");
@@ -146,7 +163,7 @@ export async function adjustCoilAction(coilId: number, actualKg: number): Promis
 
 export async function saveSettingsAction(_: unknown, form: FormData): Promise<{ error?: string; ok?: boolean }> {
   const user = await requireUser([]);
-  const keys = ["kFactor", "radiusFactor", "hemFactor", "coilWidths", "edgeTrimMm"];
+  const keys = ["kFactor", "radiusFactor", "hemFactor", "coilWidths", "edgeTrimMm", "minStockKg", "bendPerMeter", "purlinPerMeter", "corrugatedPerM2", "slittingPerKg", "vatPct", "shiftStart", "shiftEnd", "companyName"];
   for (const key of keys) {
     const value = String(form.get(key) ?? "").trim();
     if (!value) continue;

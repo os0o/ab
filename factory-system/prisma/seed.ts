@@ -6,18 +6,18 @@ const prisma = new PrismaClient();
 
 async function main() {
   const machines = [
-    { code: "SLT-1", name: "ماكينة التشريح", kind: "SLITTER" as const, maxThickMm: 3 },
-    { code: "BRK-3", name: "الطعاجة 3 متر", kind: "BRAKE_3M" as const, maxLengthMm: 3000, maxThickMm: 3 },
-    { code: "BRK-6", name: "الطعاجة 6 متر", kind: "BRAKE_6M" as const, maxLengthMm: 6000, maxThickMm: 3 },
-    { code: "CZ-1", name: "ماكينة المسحوب سي وزد", kind: "PURLIN_CZ" as const, maxThickMm: 3 },
-    { code: "CRG-1", name: "ماكينة الزنك المضلع", kind: "CORRUGATED" as const, maxThickMm: 0.8 },
+    { code: "SLT-1", name: "ماكينة التشريح", kind: "SLITTER" as const, maxThickMm: 3, minutesPerUnit: 0.1 },
+    { code: "BRK-3", name: "الطعاجة 3 متر", kind: "BRAKE_3M" as const, maxLengthMm: 3000, maxThickMm: 3, minutesPerUnit: 1.5 },
+    { code: "BRK-6", name: "الطعاجة 6 متر", kind: "BRAKE_6M" as const, maxLengthMm: 6000, maxThickMm: 3, minutesPerUnit: 2.5 },
+    { code: "CZ-1", name: "ماكينة المسحوب سي وزد", kind: "PURLIN_CZ" as const, maxThickMm: 3, minutesPerUnit: 1 },
+    { code: "CRG-1", name: "ماكينة الزنك المضلع", kind: "CORRUGATED" as const, maxThickMm: 0.8, minutesPerUnit: 0.8 },
   ];
   for (const m of machines) await prisma.machine.upsert({ where: { code: m.code }, create: m, update: {} });
 
   for (const m of [
-    { name: "مجلفن", densityKgM3: 7850 },
-    { name: "ملون (مدهون)", densityKgM3: 7850 },
-    { name: "ألمنيوم", densityKgM3: 2700 },
+    { name: "مجلفن", densityKgM3: 7850, pricePerKg: 4.5 },
+    { name: "ملون (مدهون)", densityKgM3: 7850, pricePerKg: 5.5 },
+    { name: "ألمنيوم", densityKgM3: 2700, pricePerKg: 14 },
   ])
     await prisma.material.upsert({ where: { name: m.name }, create: m, update: {} });
 
@@ -36,6 +36,13 @@ async function main() {
     minStockKg: "500",
     colors: "مجلفن سادة,أبيض,رمادي,أزرق,أحمر,أخضر,بيج",
     thicknesses: "0.4,0.5,0.6,0.7,0.8,1,1.2,1.5,2,2.5,3",
+    bendPerMeter: "1",
+    purlinPerMeter: "2",
+    corrugatedPerM2: "3",
+    slittingPerKg: "0.1",
+    vatPct: "15",
+    shiftStart: "7",
+    shiftEnd: "17",
   };
   for (const [key, value] of Object.entries(settings)) await prisma.setting.upsert({ where: { key }, create: { key, value }, update: {} });
 
@@ -75,8 +82,32 @@ async function main() {
     { username: "store", name: "أمين المخزن", role: "STOREKEEPER" as const },
     { username: "slitter", name: "مشغل التشريح", role: "OPERATOR" as const, machineId: slitter.id },
     { username: "brake3", name: "مشغل الطعاجة 3م", role: "OPERATOR" as const, machineId: brk3.id },
+    { username: "tech", name: "فني الصيانة", role: "TECHNICIAN" as const },
+    { username: "buyer", name: "موظف المشتريات", role: "PURCHASING" as const },
+    { username: "qc", name: "مراقب الجودة", role: "QUALITY" as const },
   ];
   for (const u of users) await prisma.user.upsert({ where: { username: u.username }, create: { ...u, passwordHash: hash }, update: {} });
+  for (const name of ["خطأ في المقاس", "خدش في الدهان", "ثنية بزاوية خاطئة", "تموج أو التواء", "عيب في الخامة", "خطأ تشغيل"])
+    await prisma.scrapReason.upsert({ where: { name }, create: { name }, update: {} });
+
+  await prisma.supplier.upsert({ where: { name: "مورد الحديد الرئيسي" }, create: { name: "مورد الحديد الرئيسي" }, update: {} });
+
+  for (const p of [
+    { code: "SP-HYD-OIL", name: "زيت هيدروليك (لتر)", qty: 60, minQty: 20, unit: "لتر" },
+    { code: "SP-BLADE", name: "سكينة تشريح", qty: 8, minQty: 4, unit: "قطعة" },
+    { code: "SP-BELT", name: "سير نقل حركة", qty: 3, minQty: 2, unit: "قطعة" },
+  ])
+    await prisma.sparePart.upsert({ where: { code: p.code }, create: p, update: {} });
+
+  if (!(await prisma.maintenancePlan.count())) {
+    const all = await prisma.machine.findMany();
+    for (const m of all) {
+      await prisma.maintenancePlan.create({ data: { machineId: m.id, title: "تشحيم وتنظيف عام", everyDays: 7, nextDue: new Date(Date.now() + 2 * 86400000) } });
+      if (m.kind.startsWith("BRAKE"))
+        await prisma.maintenancePlan.create({ data: { machineId: m.id, title: "فحص وتغيير زيت الهيدروليك", everyDays: 90, nextDue: new Date(Date.now() + 30 * 86400000) } });
+    }
+  }
+
   console.log(`Seed done. Users: ${users.map((u) => u.username).join(", ")} / password: ${pass}`);
 }
 

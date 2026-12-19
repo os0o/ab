@@ -13,6 +13,9 @@ enum Role {
   SALES
   OPERATOR
   STOREKEEPER
+  TECHNICIAN
+  PURCHASING
+  QUALITY
 }
 
 enum MachineKind {
@@ -87,16 +90,138 @@ model Machine {
   kind        MachineKind
   maxLengthMm Int?
   maxThickMm  Float?
+  /// دقائق تقديرية لكل قطعة (أو لكل متر في التشريح) لحساب الجدولة
+  minutesPerUnit Float   @default(1)
   status      MachineStatus @default(IDLE)
   workOrders  WorkOrder[]
   users       User[]
+  statusLogs  MachineStatusLog[]
+  maintenanceRequests MaintenanceRequest[]
+  maintenancePlans    MaintenancePlan[]
+}
+
+model MachineStatusLog {
+  id        Int           @id @default(autoincrement())
+  machineId Int
+  machine   Machine       @relation(fields: [machineId], references: [id])
+  status    MachineStatus
+  reason    String?
+  startedAt DateTime      @default(now())
+  endedAt   DateTime?
+}
+
+enum MaintenanceStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+}
+
+model MaintenanceRequest {
+  id           Int               @id @default(autoincrement())
+  machineId    Int
+  machine      Machine           @relation(fields: [machineId], references: [id])
+  kind         String            // BREAKDOWN | PREVENTIVE
+  description  String
+  status       MaintenanceStatus @default(OPEN)
+  reportedById Int?
+  technicianId Int?
+  cause        String?
+  actionTaken  String?
+  planId       Int?
+  plan         MaintenancePlan?  @relation(fields: [planId], references: [id])
+  createdAt    DateTime          @default(now())
+  startedAt    DateTime?
+  closedAt     DateTime?
+  parts        MaintenancePart[]
+}
+
+model MaintenancePlan {
+  id        Int      @id @default(autoincrement())
+  machineId Int
+  machine   Machine  @relation(fields: [machineId], references: [id])
+  title     String
+  everyDays Int
+  lastDone  DateTime?
+  nextDue   DateTime
+  active    Boolean  @default(true)
+  requests  MaintenanceRequest[]
+}
+
+model SparePart {
+  id     Int     @id @default(autoincrement())
+  code   String  @unique
+  name   String
+  qty    Float   @default(0)
+  minQty Float   @default(0)
+  unit   String  @default("قطعة")
+  uses   MaintenancePart[]
+}
+
+model MaintenancePart {
+  id        Int                @id @default(autoincrement())
+  requestId Int
+  request   MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  partId    Int
+  part      SparePart          @relation(fields: [partId], references: [id])
+  qty       Float
+}
+
+model ScrapReason {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  logs  ProductionLog[]
+}
+
+model Supplier {
+  id     Int     @id @default(autoincrement())
+  name   String  @unique
+  phone  String?
+  notes  String?
+  purchaseOrders PurchaseOrder[]
+}
+
+enum PurchaseStatus {
+  DRAFT
+  SENT
+  PARTIAL
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id         Int            @id @default(autoincrement())
+  number     String         @unique
+  supplierId Int
+  supplier   Supplier       @relation(fields: [supplierId], references: [id])
+  status     PurchaseStatus @default(DRAFT)
+  expectedAt DateTime?
+  notes      String?
+  createdAt  DateTime       @default(now())
+  lines      PurchaseLine[]
+}
+
+model PurchaseLine {
+  id          Int           @id @default(autoincrement())
+  purchaseId  Int
+  purchase    PurchaseOrder @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  materialId  Int
+  material    Material      @relation(fields: [materialId], references: [id])
+  thicknessMm Float
+  color       String
+  widthMm     Int
+  kg          Float
+  pricePerKg  Float         @default(0)
+  receivedKg  Float         @default(0)
 }
 
 model Material {
   id        Int     @id @default(autoincrement())
   name      String  @unique // مجلفن، ملون، ألمنيوم
   densityKgM3 Float @default(7850)
+  /// سعر البيع للكيلو (لعرض السعر)
+  pricePerKg Float @default(0)
   coils     Coil[]
+  purchaseLines PurchaseLine[]
 }
 
 model Customer {
@@ -177,6 +302,8 @@ model ProductionLog {
   user        User      @relation(fields: [userId], references: [id])
   goodQty     Int
   scrapQty    Int
+  scrapReasonId Int?
+  scrapReason ScrapReason? @relation(fields: [scrapReasonId], references: [id])
   note        String?
   createdAt   DateTime  @default(now())
 }

@@ -35,7 +35,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           </select>
           <button className="btn-secondary">بحث</button>
         </form>
-        <Link href="/orders/new" className="btn-primary ms-auto">
+        <a href="/api/export/orders?days=365" className="btn-secondary ms-auto">
+          تصدير الأوردرات Excel
+        </a>
+        <a href="/api/export/lines?days=365" className="btn-secondary">
+          تصدير البنود Excel
+        </a>
+        <Link href="/orders/new" className="btn-primary">
           + تنزيل أوردر
         </Link>
       </div>

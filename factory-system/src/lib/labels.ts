@@ -52,3 +52,11 @@ export const MOVEMENT_LABELS: Record<string, string> = {
 export function fmt(n: number, d = 1) {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: d }).format(n);
 }
+
+export const PURCHASE_STATUS_LABELS: Record<string, string> = {
+  DRAFT: "مسودة",
+  SENT: "مرسل للمورد",
+  PARTIAL: "استلام جزئي",
+  RECEIVED: "مستلم بالكامل",
+  CANCELLED: "ملغي",
+};

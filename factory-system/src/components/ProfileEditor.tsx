@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ColoredSide, deflection, normAngle, points, Segment, snapAngle } from "@/lib/calc";
 import { offsetPoint, profileView } from "./ProfileSvg";
+import { exportDxf, importDxf } from "@/lib/dxf";
 
 export type Template = { id: number; name: string; data: { segments: Segment[]; coloredSide?: ColoredSide } };
 
@@ -35,6 +36,8 @@ export default function ProfileEditor({ segments, coloredSide, onChange, templat
   const [cmdError, setCmdError] = useState("");
   const [templateName, setTemplateName] = useState("");
   const [templateMsg, setTemplateMsg] = useState("");
+  const [dxfMsg, setDxfMsg] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const lengthRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -201,6 +204,41 @@ export default function ProfileEditor({ segments, coloredSide, onChange, templat
         >
           يمين خط الرسم
         </button>
+        <span className="mx-2 text-slate-400">|</span>
+        <button type="button" className="btn-secondary py-1" onClick={() => fileRef.current?.click()}>
+          استيراد DXF
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".dxf"
+          className="hidden"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (!f) return;
+            const r = importDxf(await f.text());
+            if (!r.ok) return setDxfMsg(r.error);
+            commit(r.segments);
+            setDxfMsg(`تم استيراد ${r.segments.length} ضلع من ${f.name}`);
+          }}
+        />
+        <button
+          type="button"
+          className="btn-secondary py-1"
+          disabled={!segments.length}
+          onClick={() => {
+            const blob = new Blob([exportDxf(segments)], { type: "application/dxf" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "profile.dxf";
+            a.click();
+            URL.revokeObjectURL(a.href);
+          }}
+        >
+          تصدير DXF
+        </button>
+        {dxfMsg && <span className="text-xs text-slate-600">{dxfMsg}</span>}
         {templates.length > 0 && (
           <>
             <span className="mx-2 text-slate-400">|</span>

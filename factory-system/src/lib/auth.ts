@@ -57,4 +57,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   SALES: "المبيعات",
   OPERATOR: "مشغل ماكينة",
   STOREKEEPER: "أمين المخزن",
+  TECHNICIAN: "فني صيانة",
+  PURCHASING: "المشتريات",
+  QUALITY: "مراقب الجودة",
 };
