@@ -15,9 +15,11 @@
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
     "@prisma/client": "^6.19.3",
+    "@types/qrcode": "^1.5.6",
     "bcryptjs": "^3.0.3",
     "jose": "^6.3.1",
     "next": "^15.5.31",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",

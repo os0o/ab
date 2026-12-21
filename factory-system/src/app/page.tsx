@@ -90,7 +90,12 @@ export default async function Dashboard() {
 
       {(shortages.length > 0 || lowList.length > 0) && (
         <section className="card border-red-200 bg-gradient-to-l from-red-50 to-white">
-          <div className="section-title text-red-800">⚠ تنبيهات المخزون</div>
+          <div className="section-title text-red-800">
+            ⚠ تنبيهات المخزون
+            <Link href="/inventory/planning" className="ms-auto text-sm font-medium text-brand-700 underline">
+              خطة الشراء المقترحة
+            </Link>
+          </div>
           <ul className="space-y-1.5 text-sm">
             {shortages.map((s, i) => (
               <li key={i}>

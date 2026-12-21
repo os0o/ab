@@ -191,6 +191,7 @@ export async function receivePurchaseLineAction(_: S, f: FormData): Promise<S> {
         widthMm: line.widthMm,
         weightKg: kg,
         remainingKg: kg,
+        costPerKg: line.pricePerKg > 0 ? line.pricePerKg : null,
         movements: { create: { type: "RECEIPT", kg, reference: line.purchase.number } },
       },
     });
@@ -225,6 +226,26 @@ export async function saveMachineRatesAction(_: S, f: FormData): Promise<S> {
     const v = Number(f.get(`rate_${m.id}`));
     if (v > 0) await prisma.machine.update({ where: { id: m.id }, data: { minutesPerUnit: v } });
   }
+  revalidatePath("/settings");
+  return { ok: true };
+}
+
+/** تكلفة شراء الكيلو لكل مادة وتكلفة ساعة كل ماكينة */
+export async function saveCostSettingsAction(_: S, f: FormData): Promise<S> {
+  const user = await requireUser([]);
+  for (const m of await prisma.material.findMany()) {
+    const v = Number(f.get(`cost_${m.id}`));
+    if (f.get(`cost_${m.id}`) !== null && Number.isFinite(v) && v >= 0) await prisma.material.update({ where: { id: m.id }, data: { costPerKg: v } });
+  }
+  for (const m of await prisma.machine.findMany()) {
+    const v = Number(f.get(`hour_${m.id}`));
+    if (f.get(`hour_${m.id}`) !== null && Number.isFinite(v) && v >= 0) await prisma.machine.update({ where: { id: m.id }, data: { hourlyCost: v } });
+  }
+  for (const key of ["overheadPct", "leadTimeDays", "coilOrderKg"]) {
+    const value = String(f.get(key) ?? "").trim();
+    if (value !== "" && Number(value) >= 0) await prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  }
+  await audit(user.id, "update", "cost_settings");
   revalidatePath("/settings");
   return { ok: true };
 }

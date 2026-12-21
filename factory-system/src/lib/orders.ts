@@ -5,6 +5,8 @@ import { computeLine, ComputedLine, LineInput, materialKey, needsSlitting } from
 import { planSlitting, weightKg } from "./calc";
 import { getBendSettings, getEdgeTrim, getStandardCoilWidths, audit } from "./settings";
 import { setMachineStatus } from "./machineStatus";
+import { marksFor, refreshDeliveryStatus } from "./shipping";
+import { quoteSubtotal } from "./costing";
 
 export type OrderInput = {
   customerName: string;
@@ -232,10 +234,16 @@ export async function approveOrder(orderId: number, userId: number) {
   if (!slitter && slitWOs.length === 0 && groups.size > 0)
     return { ok: false as const, error: "لا توجد ماكينة تشريح معرّفة" };
 
+  // تثبيت سعر البيع من عرض السعر وقت الاعتماد (يُعدّل لاحقاً للسعر المتفق عليه)
+  const salePrice = order.salePrice ?? (await quoteSubtotal(orderId));
   await prisma.$transaction(async (tx) => {
     const fresh = await tx.order.findUnique({ where: { id: orderId } });
     if (fresh?.status !== "DRAFT") throw new Error("الأوردر معتمد مسبقاً");
     await tx.workOrder.createMany({ data: [...slitWOs, ...formWOs] });
+    // علامات التركيب (RP-1، BP-2 ...) تُطبع على الملصقات وسند التسليم
+    const marks = marksFor(order.lines);
+    for (let i = 0; i < order.lines.length; i++)
+      if (!order.lines[i].mark) await tx.orderLine.update({ where: { id: order.lines[i].id }, data: { mark: marks[i] } });
     for (const r of reservations) {
       if (r.kg <= 0) continue;
       await tx.coilReservation.create({ data: { coilId: r.coilId, orderId, kg: r.kg } });
@@ -244,7 +252,7 @@ export async function approveOrder(orderId: number, userId: number) {
     }
     await tx.order.update({
       where: { id: orderId },
-      data: { status: "APPROVED", approvedAt: new Date(), materialNeeds: needs as unknown as Prisma.InputJsonValue },
+      data: { status: "APPROVED", approvedAt: new Date(), salePrice, materialNeeds: needs as unknown as Prisma.InputJsonValue },
     });
   });
   await audit(userId, "approve", "order", orderId);
@@ -277,14 +285,6 @@ export async function cancelOrder(orderId: number, userId: number) {
     await tx.order.update({ where: { id: orderId }, data: { status: "CANCELLED" } });
   });
   await audit(userId, "cancel", "order", orderId);
-  return { ok: true as const };
-}
-
-export async function deliverOrder(orderId: number, userId: number) {
-  const order = await prisma.order.findUnique({ where: { id: orderId } });
-  if (order?.status !== "COMPLETED") return { ok: false as const, error: "الأوردر لم يكتمل بعد" };
-  await prisma.order.update({ where: { id: orderId }, data: { status: "DELIVERED" } });
-  await audit(userId, "deliver", "order", orderId);
   return { ok: true as const };
 }
 
@@ -346,6 +346,7 @@ export async function logProduction(woId: number, userId: number, goodQty: numbe
       }
     }
   });
+  if (finish) await refreshDeliveryStatus(wo.orderId);
   await audit(userId, finish ? "finish" : "log", "work_order", woId, `good=${g} scrap=${s}`);
   return { ok: true as const };
 }

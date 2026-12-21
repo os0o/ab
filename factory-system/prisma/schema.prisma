@@ -83,6 +83,7 @@ model User {
   createdAt    DateTime @default(now())
   orders       Order[]
   logs         ProductionLog[]
+  shipments    Shipment[]
 }
 
 model Machine {
@@ -94,6 +95,8 @@ model Machine {
   maxThickMm  Float?
   /// دقائق تقديرية لكل قطعة (أو لكل متر في التشريح) لحساب الجدولة
   minutesPerUnit Float   @default(1)
+  /// تكلفة تشغيل الساعة (عمالة + كهرباء + إهلاك) لحساب تكلفة الأوردر
+  hourlyCost  Float         @default(0)
   status      MachineStatus @default(IDLE)
   workOrders  WorkOrder[]
   users       User[]
@@ -222,6 +225,8 @@ model Material {
   densityKgM3 Float @default(7850)
   /// سعر البيع للكيلو (لعرض السعر)
   pricePerKg Float @default(0)
+  /// تكلفة شراء الكيلو (للتكلفة والربحية) إذا لم تُسجّل تكلفة اللفة نفسها
+  costPerKg Float @default(0)
   coils     Coil[]
   purchaseLines PurchaseLine[]
 }
@@ -249,9 +254,12 @@ model Order {
   approvedAt  DateTime?
   /// احتياج المواد عند الاعتماد: [{ key, materialName, thicknessMm, color, widthMm?, requiredKg, reservedKg }]
   materialNeeds Json?
+  /// سعر البيع المتفق عليه قبل الضريبة (يُثبّت من عرض السعر عند الاعتماد ويُعدّل)
+  salePrice   Float?
   lines       OrderLine[]
   workOrders  WorkOrder[]
   reservations CoilReservation[]
+  shipments   Shipment[]
 }
 
 model OrderLine {
@@ -272,7 +280,10 @@ model OrderLine {
   weightKg    Float
   bends       Int      @default(0)
   machineKind MachineKind
+  /// علامة التركيب في الموقع (RP-1، BP-2 ...) تُعطى عند الاعتماد
+  mark        String?
   workOrders  WorkOrder[]
+  shipmentItems ShipmentItem[]
 }
 
 model WorkOrder {
@@ -335,6 +346,8 @@ model Coil {
   /// COIL = لفة · PLATE = ربطة ألواح (طولها plateLengthMm)
   form        StockForm  @default(COIL)
   plateLengthMm Int?
+  /// تكلفة الكيلو الفعلية لهذه اللفة من فاتورة الشراء
+  costPerKg   Float?
   receivedAt  DateTime   @default(now())
   reservations CoilReservation[]
   movements   StockMovement[]
@@ -391,4 +404,45 @@ model AuditLog {
   entityId  Int?
   details   String?
   createdAt DateTime @default(now())
+}
+
+enum ShipmentStatus {
+  LOADING     // جاري التحميل
+  DISPATCHED  // خرجت من المصنع
+  DELIVERED   // استلمها العميل
+}
+
+/// سند تسليم: شاحنة واحدة تحمل جزءاً من الأوردر
+model Shipment {
+  id          Int            @id @default(autoincrement())
+  number      String         @unique
+  orderId     Int
+  order       Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  truckName   String
+  truckBedMm  Int
+  truckCapacityKg Int
+  /// أجرة المشوار وقت إنشاء السند (تدخل في تكلفة الأوردر)
+  tripCost    Float          @default(0)
+  plate       String?
+  driverName  String?
+  driverPhone String?
+  notes       String?
+  status      ShipmentStatus @default(LOADING)
+  createdById Int
+  createdBy   User           @relation(fields: [createdById], references: [id])
+  createdAt   DateTime       @default(now())
+  dispatchedAt DateTime?
+  deliveredAt DateTime?
+  receivedBy  String?
+  items       ShipmentItem[]
+}
+
+model ShipmentItem {
+  id         Int       @id @default(autoincrement())
+  shipmentId Int
+  shipment   Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  lineId     Int
+  line       OrderLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  qty        Int
+  kg         Float
 }
