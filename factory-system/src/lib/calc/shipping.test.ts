@@ -50,8 +50,9 @@ describe("توزيع الشاحنات", () => {
   });
   it("قراءة أنواع الشاحنات من الإعدادات", () => {
     expect(parseTrucks("")).toEqual(DEFAULT_TRUCKS);
-    const t = parseTrucks("تريلا:13600:26000; دينا:5000:4000");
+    const t = parseTrucks("تريلا:13600:26000:1700; دينا:5000:4000");
     expect(t.map((x) => x.bedMm)).toEqual([13600, 5000]);
+    expect(t.map((x) => x.tripCost)).toEqual([1700, 0]);
   });
 });
 

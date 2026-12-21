@@ -14,6 +14,7 @@ const NAV: (NavItem & { roles: string[]; extra?: boolean })[] = [
   { href: "/inventory", label: "المخزون", icon: "stock", roles: ["PRODUCTION_MANAGER", "STOREKEEPER", "PURCHASING"] },
   { href: "/shipments", label: "التحميل والتسليم", icon: "truck", roles: ["PRODUCTION_MANAGER", "STOREKEEPER", "SALES"] },
   { href: "/reports/daily", label: "التقرير اليومي", icon: "report", roles: ["PRODUCTION_MANAGER", "STOREKEEPER", "SALES"] },
+  { href: "/reports/profit", label: "الربحية", icon: "coins", roles: ["PRODUCTION_MANAGER"] },
   { href: "/library", label: "مكتبة الأشكال", icon: "library", roles: ["PRODUCTION_MANAGER", "SALES"] },
   { href: "/machines", label: "المكائن", icon: "machine", roles: ["PRODUCTION_MANAGER", "OPERATOR", "TECHNICIAN"], extra: true },
   { href: "/schedule", label: "الجدولة", icon: "calendar", roles: ["PRODUCTION_MANAGER"], extra: true },

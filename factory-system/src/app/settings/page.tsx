@@ -6,7 +6,7 @@ import { requireUser, ROLE_LABELS } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getBendSettings, getEdgeTrim, getStandardCoilWidths } from "@/lib/settings";
 import { createUserAction, saveCorrugatedProfileAction, saveSettingsAction, toggleUserAction } from "@/app/actions";
-import { saveMachineRatesAction, saveMaterialPricesAction } from "@/app/actions2";
+import { saveCostSettingsAction, saveMachineRatesAction, saveMaterialPricesAction } from "@/app/actions2";
 import { getCalendar, getPriceList } from "@/lib/pricing";
 
 export default async function SettingsPage() {
@@ -15,7 +15,7 @@ export default async function SettingsPage() {
     getPriceList(),
     getCalendar(),
     prisma.material.findMany({ orderBy: { id: "asc" } }),
-    prisma.setting.findMany({ where: { key: { in: ["minStockKg", "companyName", "extraModules", "remnantKg", "trucks", "maxBundleKg"] } } }),
+    prisma.setting.findMany({ where: { key: { in: ["minStockKg", "companyName", "extraModules", "remnantKg", "trucks", "maxBundleKg", "overheadPct", "leadTimeDays", "coilOrderKg"] } } }),
   ]);
   const ms = Object.fromEntries(misc.map((m) => [m.key, m.value]));
   const [bend, widths, trim, users, machines, profiles] = await Promise.all([
@@ -49,7 +49,7 @@ export default async function SettingsPage() {
 
       <section className="card">
         <h2 className="mb-1 font-bold">التحميل والتسليم</h2>
-        <p className="mb-2 text-sm text-slate-500">لكل شاحنة: الاسم:طول الصندوق بالمليمتر:الحمولة بالكيلو، وبين الشاحنات فاصلة منقوطة.</p>
+        <p className="mb-2 text-sm text-slate-500">لكل شاحنة: الاسم:طول الصندوق بالمليمتر:الحمولة بالكيلو:أجرة المشوار، وبين الشاحنات فاصلة منقوطة.</p>
         <StateForm action={saveSettingsAction} submitLabel="حفظ" resetOnSuccess={false}>
           <label className="field md:col-span-3">
             <span>أنواع الشاحنات</span>
@@ -134,6 +134,39 @@ export default async function SettingsPage() {
           <label className="field md:col-span-3">
             <span>اسم المصنع (يظهر في عرض السعر)</span>
             <input name="companyName" className="input" defaultValue={ms.companyName ?? ""} />
+          </label>
+        </StateForm>
+      </section>
+
+      <section className="card">
+        <h2 className="mb-1 font-bold">التكلفة وتخطيط الشراء</h2>
+        <p className="mb-3 text-xs text-slate-500">
+          تكلفة الكيلو تُستخدم إذا لم تُسجّل تكلفة اللفة عند استلامها. تكلفة الساعة تشمل العمالة والكهرباء والإهلاك. فترة التوريد ووزن اللفة يحددان متى وكم نشتري.
+        </p>
+        <StateForm action={saveCostSettingsAction} submitLabel="حفظ" resetOnSuccess={false}>
+          {materials.map((m) => (
+            <label key={m.id} className="field">
+              <span>تكلفة شراء الكيلو: {m.name}</span>
+              <input name={`cost_${m.id}`} type="number" step="0.01" min={0} className="input" defaultValue={m.costPerKg} />
+            </label>
+          ))}
+          {machines.map((m) => (
+            <label key={m.id} className="field">
+              <span>تكلفة الساعة: {m.name}</span>
+              <input name={`hour_${m.id}`} type="number" step="1" min={0} className="input" defaultValue={m.hourlyCost} />
+            </label>
+          ))}
+          <label className="field">
+            <span>المصاريف العامة % من التكلفة المباشرة</span>
+            <input name="overheadPct" type="number" step="0.5" min={0} className="input" defaultValue={ms.overheadPct ?? 10} />
+          </label>
+          <label className="field">
+            <span>فترة توريد الصاج (يوم)</span>
+            <input name="leadTimeDays" type="number" min={0} className="input" defaultValue={ms.leadTimeDays ?? 14} />
+          </label>
+          <label className="field">
+            <span>وزن اللفة عند الطلب (كجم)</span>
+            <input name="coilOrderKg" type="number" min={0} className="input" defaultValue={ms.coilOrderKg ?? 5000} />
           </label>
         </StateForm>
       </section>

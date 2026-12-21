@@ -35,7 +35,10 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     <Shell user={user}>
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="h1">مخزن اللفات (الكويلات)</h1>
-        <a href="/api/export/stock" className="btn-secondary ms-auto">
+        <Link href="/inventory/planning" className="btn-secondary ms-auto">
+          تخطيط الشراء
+        </Link>
+        <a href="/api/export/stock" className="btn-secondary">
           تصدير الأرصدة Excel
         </a>
         <a href="/api/export/movements?days=365" className="btn-secondary">
@@ -124,6 +127,10 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           <label className="field">
             <span>الوزن كجم (فارغ للألواح = يحسب من العدد)</span>
             <input name="weightKg" type="number" step="0.1" className="input" />
+          </label>
+          <label className="field">
+            <span>تكلفة الكيلو من الفاتورة (اختياري)</span>
+            <input name="costPerKg" type="number" step="0.01" min={0} className="input" />
           </label>
         </StateForm>
       </section>

@@ -3,33 +3,33 @@
 
 export type ShipLineType = "BRAKE" | "PURLIN" | "CORRUGATED" | "SLITTING" | "LASER";
 
-export type TruckType = { code: string; name: string; bedMm: number; capacityKg: number };
+export type TruckType = { code: string; name: string; bedMm: number; capacityKg: number; /** أجرة المشوار (للتكلفة) */ tripCost: number };
 
 /** أنواع الشاحنات الشائعة. طول الصندوق والحمولة تُعدّل من الإعدادات. */
 export const DEFAULT_TRUCKS: TruckType[] = [
-  { code: "TRAILER", name: "تريلا سطحة", bedMm: 12500, capacityKg: 25000 },
-  { code: "LORRY", name: "لوري", bedMm: 8000, capacityKg: 10000 },
-  { code: "DYNA", name: "دينا", bedMm: 5000, capacityKg: 4000 },
+  { code: "TRAILER", name: "تريلا سطحة", bedMm: 12500, capacityKg: 25000, tripCost: 1500 },
+  { code: "LORRY", name: "لوري", bedMm: 8000, capacityKg: 10000, tripCost: 800 },
+  { code: "DYNA", name: "دينا", bedMm: 5000, capacityKg: 4000, tripCost: 400 },
 ];
 
 /** البروز المسموح خلف الصندوق (مع علم أحمر) */
 export const OVERHANG_MM = 1000;
 
-/** صيغة الإعدادات: "الاسم:طول الصندوق مم:الحمولة كجم" مفصولة بفاصلة منقوطة */
+/** صيغة الإعدادات: "الاسم:طول الصندوق مم:الحمولة كجم:أجرة المشوار" مفصولة بفاصلة منقوطة (الأجرة اختيارية) */
 export function parseTrucks(value: string | null | undefined): TruckType[] {
   if (!value?.trim()) return DEFAULT_TRUCKS;
   const out: TruckType[] = [];
   value.split(/[;\n]/).forEach((part, i) => {
-    const [name, bed, cap] = part.split(":").map((s) => s.trim());
+    const [name, bed, cap, trip] = part.split(":").map((s) => s.trim());
     const bedMm = Number(bed);
     const capacityKg = Number(cap);
-    if (name && bedMm > 0 && capacityKg > 0) out.push({ code: `T${i + 1}`, name, bedMm, capacityKg });
+    if (name && bedMm > 0 && capacityKg > 0) out.push({ code: `T${i + 1}`, name, bedMm, capacityKg, tripCost: Number(trip) > 0 ? Number(trip) : 0 });
   });
   return out.length ? out : DEFAULT_TRUCKS;
 }
 
 export function formatTrucks(list: TruckType[]) {
-  return list.map((t) => `${t.name}:${t.bedMm}:${t.capacityKg}`).join("; ");
+  return list.map((t) => `${t.name}:${t.bedMm}:${t.capacityKg}:${t.tripCost}`).join("; ");
 }
 
 /**

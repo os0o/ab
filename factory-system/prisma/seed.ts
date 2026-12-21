@@ -14,6 +14,9 @@ async function main() {
     { code: "LSR-1", name: "ماكينة الليزر", kind: "LASER" as const, maxLengthMm: 6000, maxThickMm: 25, minutesPerUnit: 1 },
   ];
   for (const m of machines) await prisma.machine.upsert({ where: { code: m.code }, create: m, update: {} });
+  // تكلفة تشغيل الساعة التقديرية (ريال): تُعدّل من الإعدادات، ولا تغيّر قيمة أدخلها المستخدم
+  const hourly: Record<string, number> = { "SLT-1": 120, "BRK-3": 70, "BRK-6": 90, "CZ-1": 110, "CRG-1": 100, "LSR-1": 180 };
+  for (const [code, hourlyCost] of Object.entries(hourly)) await prisma.machine.updateMany({ where: { code, hourlyCost: 0 }, data: { hourlyCost } });
 
   for (const m of [
     { name: "مجلفن", densityKgM3: 7850, pricePerKg: 4.5 },
@@ -22,6 +25,9 @@ async function main() {
     { name: "حديد أسود (ألواح)", densityKgM3: 7850, pricePerKg: 3.2 },
   ])
     await prisma.material.upsert({ where: { name: m.name }, create: m, update: {} });
+  // تكلفة شراء الكيلو التقديرية
+  const cost: Record<string, number> = { "مجلفن": 3.8, "ملون (مدهون)": 4.7, "ألمنيوم": 12, "حديد أسود (ألواح)": 2.7 };
+  for (const [name, costPerKg] of Object.entries(cost)) await prisma.material.updateMany({ where: { name, costPerKg: 0 }, data: { costPerKg } });
 
   for (const p of [
     { code: "TR-1000", name: "شبه منحرف", coilWidthMm: 1220, coverWidthMm: 1000 },
@@ -47,6 +53,9 @@ async function main() {
     vatPct: "15",
     shiftStart: "7",
     shiftEnd: "17",
+    overheadPct: "10",
+    leadTimeDays: "14",
+    coilOrderKg: "5000",
   };
   for (const [key, value] of Object.entries(settings)) await prisma.setting.upsert({ where: { key }, create: { key, value }, update: {} });
 

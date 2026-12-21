@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { overlapMin } from "./calc";
+import { stockPlan } from "./stockPlan";
 
 export type MachineDay = {
   id: number;
@@ -155,8 +156,12 @@ export async function dailyReport(date: string) {
   const completedOrders = [...new Set(completedWos.filter((w) => w.order.status === "COMPLETED" || w.order.status === "DELIVERED").map((w) => w.order.number))];
   const created = ordersCreated.map((o) => ({ id: o.id, number: o.number, customer: o.customer.name, kg: r1(o.lines.reduce((a, l) => a + l.weightKg, 0)), status: o.status }));
 
+  const plan = await stockPlan();
+  const stockAlerts = plan.rows.filter((x) => x.level !== "ok").map((x) => ({ name: `${x.materialName} ${x.thicknessMm} ${x.color}`, level: x.level, suggestKg: x.suggestKg }));
+
   return {
     date,
+    stockAlerts,
     machineRows,
     totals,
     scrapReasons: [...scrapReasons].sort((a, b) => b[1] - a[1]),
@@ -208,6 +213,10 @@ export function whatsappSummary(r: DailyReport, company: string) {
   const iss = r.stockRows.reduce((a, s) => a + s.issues, 0);
   const close = r.stockRows.reduce((a, s) => a + s.closing, 0);
   lines.push(`*المخزون:* وارد ${t(rec)} طن · صادر ${t(iss)} طن · الرصيد ${t(close)} طن`);
+  const shortItems = r.stockAlerts.filter((a) => a.level === "short");
+  const lowItems = r.stockAlerts.filter((a) => a.level === "low");
+  if (shortItems.length) lines.push(`📦 ينقص للأوردرات: ${shortItems.map((a) => a.name).join("، ")}`);
+  if (lowItems.length) lines.push(`📦 اطلب قبل أن ينتهي: ${lowItems.map((a) => a.name).join("، ")}`);
   const over = r.variance.filter((v) => v.diffPct > 3);
   if (over.length) lines.push(`⚠️ استهلاك أعلى من النظري: ${over.map((v) => `${v.order} (+${v.diffPct}%)`).join("، ")}`);
   lines.push("");

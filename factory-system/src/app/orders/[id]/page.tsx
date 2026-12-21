@@ -8,6 +8,8 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { approveOrderAction, cancelOrderAction } from "@/app/actions";
 import { getShipLines } from "@/lib/shipping";
+import { orderCosts } from "@/lib/costing";
+import CostCard from "@/components/CostCard";
 import { SHIPMENT_STATUS_COLORS, SHIPMENT_STATUS_LABELS } from "@/lib/shipLabels";
 import { fmt, LINE_TYPE_LABELS, ORDER_STATUS_COLORS, ORDER_STATUS_LABELS, PRIORITY_LABELS, WO_STATUS_LABELS } from "@/lib/labels";
 import { MACHINE_LABELS, type ColoredSide, type Segment, type SlitPattern, type LaserPart } from "@/lib/calc";
@@ -29,6 +31,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   });
   if (!order) notFound();
   const shipLines = await getShipLines(id);
+  const cost = isMgrRole(user.role) && order.status !== "DRAFT" && order.status !== "CANCELLED" ? (await orderCosts([id])).get(id) : undefined;
   const shipById = new Map(shipLines.map((l) => [l.lineId, l]));
   const canShip = (isMgrRole(user.role) || user.role === "STOREKEEPER") && ["APPROVED", "IN_PRODUCTION", "COMPLETED"].includes(order.status);
   const readyKg = shipLines.reduce((a, l) => a + l.ready * l.unitKg, 0);
@@ -120,6 +123,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           )}
         </section>
       )}
+
+      {cost && <CostCard orderId={id} cost={cost} salePrice={order.salePrice} canEditPrice />}
 
       {needs.length > 0 && (
         <section className="card">

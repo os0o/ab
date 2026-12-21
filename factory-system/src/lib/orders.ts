@@ -6,6 +6,7 @@ import { planSlitting, weightKg } from "./calc";
 import { getBendSettings, getEdgeTrim, getStandardCoilWidths, audit } from "./settings";
 import { setMachineStatus } from "./machineStatus";
 import { marksFor, refreshDeliveryStatus } from "./shipping";
+import { quoteSubtotal } from "./costing";
 
 export type OrderInput = {
   customerName: string;
@@ -233,6 +234,8 @@ export async function approveOrder(orderId: number, userId: number) {
   if (!slitter && slitWOs.length === 0 && groups.size > 0)
     return { ok: false as const, error: "لا توجد ماكينة تشريح معرّفة" };
 
+  // تثبيت سعر البيع من عرض السعر وقت الاعتماد (يُعدّل لاحقاً للسعر المتفق عليه)
+  const salePrice = order.salePrice ?? (await quoteSubtotal(orderId));
   await prisma.$transaction(async (tx) => {
     const fresh = await tx.order.findUnique({ where: { id: orderId } });
     if (fresh?.status !== "DRAFT") throw new Error("الأوردر معتمد مسبقاً");
@@ -249,7 +252,7 @@ export async function approveOrder(orderId: number, userId: number) {
     }
     await tx.order.update({
       where: { id: orderId },
-      data: { status: "APPROVED", approvedAt: new Date(), materialNeeds: needs as unknown as Prisma.InputJsonValue },
+      data: { status: "APPROVED", approvedAt: new Date(), salePrice, materialNeeds: needs as unknown as Prisma.InputJsonValue },
     });
   });
   await audit(userId, "approve", "order", orderId);

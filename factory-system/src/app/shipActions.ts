@@ -3,6 +3,8 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { confirmDelivery, createShipment, deleteShipment, dispatchShipment, type ShipmentInput } from "@/lib/shipping";
 import type { ActionResult } from "./actions";
+import { setSalePrice } from "@/lib/costing";
+import { audit } from "@/lib/settings";
 
 const SHIP_ROLES = ["PRODUCTION_MANAGER", "STOREKEEPER"] as const;
 
@@ -44,4 +46,15 @@ export async function deleteShipmentAction(id: number): Promise<ActionResult> {
   revalidatePath("/shipments");
   if (r.ok) revalidatePath(`/orders/${r.orderId}`);
   return r.ok ? { ok: true } : r;
+}
+
+export async function setSalePriceAction(orderId: number, _: unknown, form: FormData): Promise<{ error?: string; ok?: boolean }> {
+  const user = await requireUser(["PRODUCTION_MANAGER", "SALES"]);
+  const raw = String(form.get("salePrice") ?? "").trim();
+  const price = raw === "" ? null : Number(raw);
+  if (price !== null && !(price >= 0)) return { error: "اكتب سعراً صحيحاً" };
+  await setSalePrice(orderId, price);
+  await audit(user.id, "price", "order", orderId, raw || "quote");
+  revalidatePath(`/orders/${orderId}`);
+  return { ok: true };
 }

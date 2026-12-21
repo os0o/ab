@@ -167,6 +167,7 @@ export async function receiveCoilAction(_: unknown, form: FormData): Promise<{ e
       remainingKg: weightKg,
       form: isPlate ? "PLATE" : "COIL",
       plateLengthMm: isPlate ? plateLengthMm : null,
+      costPerKg: Number(form.get("costPerKg")) > 0 ? Number(form.get("costPerKg")) : null,
       movements: { create: { type: "RECEIPT", kg: weightKg, reference: "استلام" } },
     },
   });

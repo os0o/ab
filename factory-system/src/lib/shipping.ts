@@ -133,6 +133,7 @@ export async function createShipment(orderId: number, userId: number, input: Shi
         truckName: truck.name,
         truckBedMm: truck.bedMm,
         truckCapacityKg: truck.capacityKg,
+        tripCost: truck.tripCost,
         plate: input.plate?.trim() || null,
         driverName: input.driverName?.trim() || null,
         driverPhone: input.driverPhone?.trim() || null,
