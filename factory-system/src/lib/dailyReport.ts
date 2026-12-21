@@ -31,7 +31,7 @@ export function dayRange(date: string) {
 
 export async function dailyReport(date: string) {
   const { from, to } = dayRange(date);
-  const [machines, logs, statusLogs, coils, movements, ordersCreated, ordersApproved, completedWos, delivered, openOrders] = await Promise.all([
+  const [machines, logs, statusLogs, coils, movements, ordersCreated, ordersApproved, completedWos, delivered, openOrders, shipmentsOut] = await Promise.all([
     prisma.machine.findMany({ orderBy: { id: "asc" } }),
     prisma.productionLog.findMany({
       where: { createdAt: { gte: from, lt: to } },
@@ -43,8 +43,13 @@ export async function dailyReport(date: string) {
     prisma.order.findMany({ where: { createdAt: { gte: from, lt: to } }, include: { customer: true, lines: true } }),
     prisma.order.count({ where: { approvedAt: { gte: from, lt: to } } }),
     prisma.workOrder.findMany({ where: { finishedAt: { gte: from, lt: to } }, include: { order: true } }),
-    prisma.auditLog.count({ where: { action: "deliver", createdAt: { gte: from, lt: to } } }),
+    prisma.shipment.count({ where: { deliveredAt: { gte: from, lt: to } } }),
     prisma.order.findMany({ where: { status: { in: ["APPROVED", "IN_PRODUCTION"] } }, include: { customer: true, workOrders: { select: { status: true } } } }),
+    prisma.shipment.findMany({
+      where: { dispatchedAt: { gte: from, lt: to } },
+      include: { items: true, order: { include: { customer: true } } },
+      orderBy: { dispatchedAt: "asc" },
+    }),
   ]);
 
   // ── إنتاج كل ماكينة ──
@@ -162,6 +167,16 @@ export async function dailyReport(date: string) {
     approvedCount: ordersApproved,
     completedOrders,
     deliveredCount: delivered,
+    shipments: shipmentsOut.map((s) => ({
+      id: s.id,
+      number: s.number,
+      order: s.order.number,
+      customer: s.order.customer.name,
+      truck: `${s.truckName}${s.plate ? ` ${s.plate}` : ""}`,
+      kg: r1(s.items.reduce((a, i) => a + i.kg, 0)),
+      pcs: s.items.reduce((a, i) => a + i.qty, 0),
+      status: s.status,
+    })),
     late: late.map((o) => ({ id: o.id, number: o.number, customer: o.customer.name, due: o.dueDate!, progress: o.workOrders.length ? Math.round((o.workOrders.filter((w) => w.status === "DONE").length / o.workOrders.length) * 100) : 0 })),
     logsCount: logs.length,
   };
@@ -196,7 +211,9 @@ export function whatsappSummary(r: DailyReport, company: string) {
   const over = r.variance.filter((v) => v.diffPct > 3);
   if (over.length) lines.push(`⚠️ استهلاك أعلى من النظري: ${over.map((v) => `${v.order} (+${v.diffPct}%)`).join("، ")}`);
   lines.push("");
-  lines.push(`*الأوردرات:* جديدة ${r.created.length} (${t(r.created.reduce((a, o) => a + o.kg, 0))} طن) · معتمدة ${r.approvedCount} · مكتملة ${r.completedOrders.length} · مسلّمة ${r.deliveredCount}`);
+  lines.push(`*الأوردرات:* جديدة ${r.created.length} (${t(r.created.reduce((a, o) => a + o.kg, 0))} طن) · معتمدة ${r.approvedCount} · مكتملة ${r.completedOrders.length} · شحنات مستلمة ${r.deliveredCount}`);
+  if (r.shipments.length)
+    lines.push(`🚚 *الشحن:* ${r.shipments.length} شاحنة · ${t(r.shipments.reduce((a, s) => a + s.kg, 0))} طن (${r.shipments.map((s) => s.customer).filter((c, i, a) => a.indexOf(c) === i).join("، ")})`);
   if (r.late.length) lines.push(`🔴 متأخرة: ${r.late.map((o) => `${o.number} ${o.customer}`).join("، ")}`);
   return lines.join("\n");
 }

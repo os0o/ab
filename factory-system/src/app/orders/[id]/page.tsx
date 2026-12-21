@@ -6,7 +6,9 @@ import ProfileSvg from "@/components/ProfileSvg";
 import LaserPartSvg from "@/components/LaserPartSvg";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { approveOrderAction, cancelOrderAction, deliverOrderAction } from "@/app/actions";
+import { approveOrderAction, cancelOrderAction } from "@/app/actions";
+import { getShipLines } from "@/lib/shipping";
+import { SHIPMENT_STATUS_COLORS, SHIPMENT_STATUS_LABELS } from "@/lib/shipLabels";
 import { fmt, LINE_TYPE_LABELS, ORDER_STATUS_COLORS, ORDER_STATUS_LABELS, PRIORITY_LABELS, WO_STATUS_LABELS } from "@/lib/labels";
 import { MACHINE_LABELS, type ColoredSide, type Segment, type SlitPattern, type LaserPart } from "@/lib/calc";
 import type { MaterialNeed } from "@/lib/orders";
@@ -22,9 +24,16 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       lines: { orderBy: { position: "asc" } },
       workOrders: { include: { machine: true }, orderBy: [{ sequence: "asc" }, { id: "asc" }] },
       reservations: { where: { released: false }, include: { coil: true } },
+      shipments: { include: { items: true }, orderBy: { id: "asc" } },
     },
   });
   if (!order) notFound();
+  const shipLines = await getShipLines(id);
+  const shipById = new Map(shipLines.map((l) => [l.lineId, l]));
+  const canShip = (isMgrRole(user.role) || user.role === "STOREKEEPER") && ["APPROVED", "IN_PRODUCTION", "COMPLETED"].includes(order.status);
+  const readyKg = shipLines.reduce((a, l) => a + l.ready * l.unitKg, 0);
+  const shippedKg = shipLines.reduce((a, l) => a + l.shipped * l.unitKg, 0);
+  const deliveredKg = shipLines.reduce((a, l) => a + l.delivered * l.unitKg, 0);
   const isMgr = user.role === "ADMIN" || user.role === "PRODUCTION_MANAGER";
   const canEdit = order.status === "DRAFT" && (isMgr || user.role === "SALES");
   const needs = (order.materialNeeds as unknown as MaterialNeed[] | null) ?? [];
@@ -55,8 +64,15 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <Link href={`/orders/${id}/print`} className="btn-secondary" target="_blank">
             طباعة أوراق الشغل
           </Link>
-          {(isMgr || user.role === "STOREKEEPER") && order.status === "COMPLETED" && (
-            <ActionButton action={deliverOrderAction.bind(null, id)} label="تم التسليم للعميل" />
+          {order.workOrders.length > 0 && (
+            <Link href={`/orders/${id}/labels`} className="btn-secondary" target="_blank">
+              ملصقات الربطات
+            </Link>
+          )}
+          {canShip && readyKg > 0 && (
+            <Link href={`/orders/${id}/ship`} className="btn-primary">
+              سند تحميل جديد
+            </Link>
           )}
           {isMgr && ["DRAFT", "APPROVED", "IN_PRODUCTION"].includes(order.status) && (
             <ActionButton action={cancelOrderAction.bind(null, id)} label="إلغاء الأوردر" confirmLabel="اضغط مرة أخرى للتأكيد" className="btn-danger" />
@@ -74,6 +90,36 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         <div>الإنجاز: <b>{order.workOrders.length ? `${done} من ${order.workOrders.length} أوامر شغل` : "لم يُعتمد بعد"}</b></div>
         {order.notes && <div className="md:col-span-4">ملاحظات: {order.notes}</div>}
       </section>
+
+      {order.workOrders.length > 0 && (
+        <section className="card">
+          <div className="mb-2 flex flex-wrap items-center gap-3">
+            <h2 className="font-bold">التحميل والتسليم</h2>
+            <span className="text-sm text-slate-500">
+              جاهز في الساحة <b>{fmt(readyKg)}</b> كجم · محمّل <b>{fmt(shippedKg)}</b> كجم · مستلم عند العميل <b>{fmt(deliveredKg)}</b> من {fmt(totalKg)} كجم
+            </span>
+          </div>
+          <div className="mb-3 h-2.5 overflow-hidden rounded-full bg-slate-200" title="مستلم / محمّل / جاهز">
+            <div className="flex h-full">
+              <div className="bg-emerald-600" style={{ width: `${totalKg ? (deliveredKg / totalKg) * 100 : 0}%` }} />
+              <div className="bg-blue-500" style={{ width: `${totalKg ? ((shippedKg - deliveredKg) / totalKg) * 100 : 0}%` }} />
+              <div className="bg-amber-400" style={{ width: `${totalKg ? (readyKg / totalKg) * 100 : 0}%` }} />
+            </div>
+          </div>
+          {order.shipments.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {order.shipments.map((s) => (
+                <Link key={s.id} href={`/shipments/${s.id}`} className="rounded-xl border border-slate-200 px-3 py-2 text-sm hover:border-brand-500">
+                  <b dir="ltr">{s.number}</b> · {s.truckName} · {fmt(s.items.reduce((a, i) => a + i.kg, 0))} كجم{" "}
+                  <span className={`badge ${SHIPMENT_STATUS_COLORS[s.status]}`}>{SHIPMENT_STATUS_LABELS[s.status]}</span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="text-sm text-slate-500">لم تخرج أي شاحنة بعد.</div>
+          )}
+        </section>
+      )}
 
       {needs.length > 0 && (
         <section className="card">
@@ -170,6 +216,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               </div>
               <div className="space-y-1 text-sm">
                 <div className="text-base font-semibold">
+                  {shipById.get(l.id) && order.workOrders.length > 0 && (
+                    <span className="badge me-2 bg-steel-900 text-white" dir="ltr">
+                      {shipById.get(l.id)!.mark}
+                    </span>
+                  )}
                   {l.position}. {l.title} <span className="text-sm font-normal text-slate-500">({LINE_TYPE_LABELS[l.type]})</span>
                 </div>
                 <div>
@@ -190,6 +241,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 <div>
                   القسم: <b>{MACHINE_LABELS[l.machineKind]}</b>
                 </div>
+                {shipById.get(l.id) && shipById.get(l.id)!.shipped > 0 && (
+                  <div className="text-slate-600">
+                    محمّل {shipById.get(l.id)!.shipped} من {l.quantity} · مستلم {shipById.get(l.id)!.delivered}
+                  </div>
+                )}
                 {wos.map((w) => (
                   <div key={w.id} className="text-slate-600">
                     أمر شغل على {w.machine.name}: {WO_STATUS_LABELS[w.status]} · منتج {w.producedQty}/{w.plannedQty} · تالف {w.scrapQty}
@@ -202,6 +258,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       </section>
     </Shell>
   );
+}
+
+function isMgrRole(role: string) {
+  return role === "ADMIN" || role === "PRODUCTION_MANAGER";
 }
 
 function SlitBar({ p }: { p: SlitPattern }) {

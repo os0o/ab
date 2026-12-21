@@ -83,6 +83,7 @@ model User {
   createdAt    DateTime @default(now())
   orders       Order[]
   logs         ProductionLog[]
+  shipments    Shipment[]
 }
 
 model Machine {
@@ -252,6 +253,7 @@ model Order {
   lines       OrderLine[]
   workOrders  WorkOrder[]
   reservations CoilReservation[]
+  shipments   Shipment[]
 }
 
 model OrderLine {
@@ -272,7 +274,10 @@ model OrderLine {
   weightKg    Float
   bends       Int      @default(0)
   machineKind MachineKind
+  /// علامة التركيب في الموقع (RP-1، BP-2 ...) تُعطى عند الاعتماد
+  mark        String?
   workOrders  WorkOrder[]
+  shipmentItems ShipmentItem[]
 }
 
 model WorkOrder {
@@ -391,4 +396,43 @@ model AuditLog {
   entityId  Int?
   details   String?
   createdAt DateTime @default(now())
+}
+
+enum ShipmentStatus {
+  LOADING     // جاري التحميل
+  DISPATCHED  // خرجت من المصنع
+  DELIVERED   // استلمها العميل
+}
+
+/// سند تسليم: شاحنة واحدة تحمل جزءاً من الأوردر
+model Shipment {
+  id          Int            @id @default(autoincrement())
+  number      String         @unique
+  orderId     Int
+  order       Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  truckName   String
+  truckBedMm  Int
+  truckCapacityKg Int
+  plate       String?
+  driverName  String?
+  driverPhone String?
+  notes       String?
+  status      ShipmentStatus @default(LOADING)
+  createdById Int
+  createdBy   User           @relation(fields: [createdById], references: [id])
+  createdAt   DateTime       @default(now())
+  dispatchedAt DateTime?
+  deliveredAt DateTime?
+  receivedBy  String?
+  items       ShipmentItem[]
+}
+
+model ShipmentItem {
+  id         Int       @id @default(autoincrement())
+  shipmentId Int
+  shipment   Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  lineId     Int
+  line       OrderLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  qty        Int
+  kg         Float
 }

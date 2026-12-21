@@ -1,6 +1,7 @@
 import Shell from "@/components/Shell";
 import StateForm from "@/components/StateForm";
 import ActionButton from "@/components/ActionButton";
+import { DEFAULT_TRUCKS, formatTrucks } from "@/lib/calc";
 import { requireUser, ROLE_LABELS } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getBendSettings, getEdgeTrim, getStandardCoilWidths } from "@/lib/settings";
@@ -14,7 +15,7 @@ export default async function SettingsPage() {
     getPriceList(),
     getCalendar(),
     prisma.material.findMany({ orderBy: { id: "asc" } }),
-    prisma.setting.findMany({ where: { key: { in: ["minStockKg", "companyName", "extraModules", "remnantKg"] } } }),
+    prisma.setting.findMany({ where: { key: { in: ["minStockKg", "companyName", "extraModules", "remnantKg", "trucks", "maxBundleKg"] } } }),
   ]);
   const ms = Object.fromEntries(misc.map((m) => [m.key, m.value]));
   const [bend, widths, trim, users, machines, profiles] = await Promise.all([
@@ -42,6 +43,21 @@ export default async function SettingsPage() {
           <label className="field">
             <span>اللفة تعتبر بواقي إذا قل وزنها عن (كجم)</span>
             <input name="remnantKg" type="number" className="input" defaultValue={ms.remnantKg ?? 150} />
+          </label>
+        </StateForm>
+      </section>
+
+      <section className="card">
+        <h2 className="mb-1 font-bold">التحميل والتسليم</h2>
+        <p className="mb-2 text-sm text-slate-500">لكل شاحنة: الاسم:طول الصندوق بالمليمتر:الحمولة بالكيلو، وبين الشاحنات فاصلة منقوطة.</p>
+        <StateForm action={saveSettingsAction} submitLabel="حفظ" resetOnSuccess={false}>
+          <label className="field md:col-span-3">
+            <span>أنواع الشاحنات</span>
+            <input name="trucks" className="input" defaultValue={ms.trucks ?? formatTrucks(DEFAULT_TRUCKS)} />
+          </label>
+          <label className="field">
+            <span>أقصى وزن للربطة (كجم)</span>
+            <input name="maxBundleKg" type="number" className="input" defaultValue={ms.maxBundleKg ?? 2000} />
           </label>
         </StateForm>
       </section>

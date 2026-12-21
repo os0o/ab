@@ -5,6 +5,7 @@ import CopyButton from "@/components/CopyButton";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { dailyReport, whatsappSummary } from "@/lib/dailyReport";
+import { SHIPMENT_STATUS_LABELS } from "@/lib/shipLabels";
 import { fmt, ORDER_STATUS_LABELS } from "@/lib/labels";
 
 function today() {
@@ -60,13 +61,14 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
         التقرير اليومي {company?.value ? `- ${company.value}` : ""} · {date}
       </div>
 
-      <div className="grid gap-3 md:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
         <Kpi k="الإنتاج" v={`${t(r.totals.goodKg)} طن`} sub={`${r.totals.goodPcs} قطعة`} tone="text-green-700" />
         <Kpi k="متر طولي" v={fmt(r.totals.linearM)} sub="مدادات وفلاشنج وزنك" />
         <Kpi k="زنك م² مغطى" v={fmt(r.totals.m2)} />
         <Kpi k="التالف" v={`${fmt(r.totals.scrapKg)} كجم`} sub={`${scrapPct.toFixed(2)}%`} tone={scrapPct > 3 ? "text-red-600" : ""} />
         <Kpi k="حركة اللفات" v={`${t(iss)} طن`} sub={`صادر · وارد ${t(rec)} طن`} />
         <Kpi k="أوردرات جديدة" v={String(r.created.length)} sub={`${t(r.created.reduce((a, o) => a + o.kg, 0))} طن`} />
+        <Kpi k="الشحن" v={`${t(r.shipments.reduce((a, s) => a + s.kg, 0))} طن`} sub={`${r.shipments.length} شاحنة · مستلمة ${r.deliveredCount}`} />
       </div>
 
       <section className="card overflow-x-auto">
@@ -200,7 +202,7 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
         <section className="card">
           <h2 className="mb-2 font-bold">أوردرات اليوم</h2>
           <div className="mb-2 text-sm">
-            معتمدة: <b>{r.approvedCount}</b> · مكتملة: <b>{r.completedOrders.length}</b> · مسلّمة: <b>{r.deliveredCount}</b>
+            معتمدة: <b>{r.approvedCount}</b> · مكتملة: <b>{r.completedOrders.length}</b> · شحنات مستلمة: <b>{r.deliveredCount}</b>
           </div>
           <table className="table">
             <tbody>
@@ -244,6 +246,44 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
           )}
         </section>
       </div>
+
+      {r.shipments.length > 0 && (
+        <section className="card overflow-x-auto">
+          <h2 className="mb-2 font-bold">الشاحنات التي خرجت اليوم</h2>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>السند</th>
+                <th>الأوردر</th>
+                <th>العميل</th>
+                <th>الشاحنة</th>
+                <th>القطع</th>
+                <th>الوزن</th>
+                <th>الحالة</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.shipments.map((s) => (
+                <tr key={s.id}>
+                  <td>
+                    <Link href={`/shipments/${s.id}`} className="font-mono underline" dir="ltr">
+                      {s.number}
+                    </Link>
+                  </td>
+                  <td dir="ltr" className="text-end">
+                    {s.order}
+                  </td>
+                  <td>{s.customer}</td>
+                  <td>{s.truck}</td>
+                  <td>{s.pcs}</td>
+                  <td>{t(s.kg)} طن</td>
+                  <td>{SHIPMENT_STATUS_LABELS[s.status]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       <section className="card no-print">
         <h2 className="mb-2 font-bold">ملخص الواتساب</h2>

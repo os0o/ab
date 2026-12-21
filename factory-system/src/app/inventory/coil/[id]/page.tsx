@@ -35,6 +35,9 @@ export default async function CoilPage({ params }: { params: Promise<{ id: strin
         </h1>
         <span className="badge bg-slate-100">{COIL_STATUS_LABELS[coil.status]}</span>
         {coil.isRemnant && <span className="badge bg-amber-100 text-amber-800">بواقي</span>}
+        <Link href={`/inventory/coil/${coil.id}/label`} target="_blank" className="btn-secondary ms-auto">
+          طباعة ملصق QR
+        </Link>
       </div>
       <section className="card grid gap-2 text-sm md:grid-cols-4">
         <div>المادة: <b>{coil.material.name}</b></div>

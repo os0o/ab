@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import type { MachineStatus, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { createSession, destroySession, requireUser } from "@/lib/auth";
-import { approveOrder, cancelOrder, deliverOrder, issueFromCoil, logProduction, OrderInput, saveOrder, startWorkOrder } from "@/lib/orders";
+import { approveOrder, cancelOrder, issueFromCoil, logProduction, OrderInput, saveOrder, startWorkOrder } from "@/lib/orders";
 import { audit } from "@/lib/settings";
 import { setMachineStatus } from "@/lib/machineStatus";
 import type { ColoredSide, Segment } from "@/lib/calc";
@@ -57,13 +57,6 @@ export async function approveOrderAction(orderId: number): Promise<ActionResult>
 export async function cancelOrderAction(orderId: number): Promise<ActionResult> {
   const user = await requireUser(["PRODUCTION_MANAGER"]);
   const r = await cancelOrder(orderId, user.id);
-  revalidatePath(`/orders/${orderId}`);
-  return r;
-}
-
-export async function deliverOrderAction(orderId: number): Promise<ActionResult> {
-  const user = await requireUser(["PRODUCTION_MANAGER", "STOREKEEPER"]);
-  const r = await deliverOrder(orderId, user.id);
   revalidatePath(`/orders/${orderId}`);
   return r;
 }
@@ -198,7 +191,7 @@ export async function adjustCoilAction(coilId: number, actualKg: number): Promis
 
 export async function saveSettingsAction(_: unknown, form: FormData): Promise<{ error?: string; ok?: boolean }> {
   const user = await requireUser([]);
-  const keys = ["kFactor", "radiusFactor", "hemFactor", "coilWidths", "edgeTrimMm", "minStockKg", "bendPerMeter", "purlinPerMeter", "corrugatedPerM2", "slittingPerKg", "laserPerMeter", "laserPerPierce", "vatPct", "shiftStart", "shiftEnd", "companyName", "extraModules", "remnantKg"];
+  const keys = ["kFactor", "radiusFactor", "hemFactor", "coilWidths", "edgeTrimMm", "minStockKg", "bendPerMeter", "purlinPerMeter", "corrugatedPerM2", "slittingPerKg", "laserPerMeter", "laserPerPierce", "vatPct", "shiftStart", "shiftEnd", "companyName", "extraModules", "remnantKg", "trucks", "maxBundleKg"];
   for (const key of keys) {
     const value = String(form.get(key) ?? "").trim();
     if (!value) continue;
