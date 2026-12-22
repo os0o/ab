@@ -57,3 +57,12 @@
 - تليجرام يسمح للبوتات برفع ملفات حتى **50MB** فقط.
 - بعض المنصات تمنع التنزيل أو تتطلب تسجيل دخول (قد يفشل التنزيل).
 - التزم بشروط استخدام كل منصة وبحقوق الملكية عند التنزيل.
+
+## النشر على Railway
+1. New Project ← Deploy from GitHub repo ← `os0o/ab`.
+2. Settings: اضبط **Root Directory** على `/telegram-bot`، والفرع على الذي فيه الكود.
+3. Variables: أضف `TELEGRAM_BOT_TOKEN` و `DEEPSEEK_API_KEY`.
+4. اضغط Deploy، وابحث في السجلات عن `Bot started.`
+
+للاحتفاظ ببيانات المستخدمين بعد إعادة النشر: أضف Volume على المسار `/data`
+ثم المتغير `DB_PATH=/data/users.db`.

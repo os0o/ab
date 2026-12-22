@@ -6,11 +6,12 @@
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 import time
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent / "users.db"
+DB_PATH = Path(os.getenv("DB_PATH") or Path(__file__).parent / "users.db")
 
 
 def init_db() -> None:
