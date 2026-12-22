@@ -10,7 +10,7 @@ DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1"
 class DeepSeekClient:
     def __init__(self, api_key: str | None = None, model: str | None = None):
         self.api_key = api_key or os.getenv("DEEPSEEK_API_KEY", "")
-        self.model = model or os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+        self.model = model or os.getenv("DEEPSEEK_MODEL", "deepseek-v4-flash")
         if not self.api_key:
             raise RuntimeError("DEEPSEEK_API_KEY غير موجود")
 
